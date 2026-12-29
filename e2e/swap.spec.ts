@@ -1,0 +1,36 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const status = (page: Page) => page.getByRole("status");
+
+async function open(page: Page) {
+  await page.goto("/");
+  await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live", { timeout: 20_000 });
+}
+
+test("starts dressed and swaps with the keyboard", async ({ page }) => {
+  await open(page);
+  await expect(status(page)).toHaveText("Top: wearing Tribal long sleeve. Bottom: wearing Faded baggy jeans.");
+  await page.getByRole("radio", { name: "Tribal long sleeve" }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(status(page)).toContainText("Top: wearing Test tee.");
+});
+
+test("quick changes end on the last choice", async ({ page }) => {
+  await open(page);
+  for (const name of ["Shorts", "Faded baggy jeans", "None", "Shorts"]) {
+    await page.getByRole("group", { name: "Bottom" }).getByText(name, { exact: true }).click();
+  }
+  await expect(status(page)).toContainText("Bottom: wearing Test shorts.");
+});
+
+test("a failed load says so and can be tried again", async ({ page }) => {
+  await open(page);
+  await page.route("**/test-shorts.glb", (route) => route.abort());
+  await page.getByText("Shorts", { exact: true }).click();
+  await expect(status(page)).toContainText("couldn't load Test shorts");
+
+  await page.unroute("**/test-shorts.glb");
+  await page.getByText("Faded baggy jeans", { exact: true }).click();
+  await page.getByText("Shorts", { exact: true }).click();
+  await expect(status(page)).toContainText("Bottom: wearing Test shorts.");
+});

@@ -1,13 +1,15 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NeutralToneMapping } from "three";
+import type { Garment } from "@/lib/garments";
 import { Avatar } from "./Avatar";
 import { DEFAULT_FINISH, isFinish } from "./helmet";
 import { useOnScreen, useReducedMotion } from "./hooks";
 
 type Props = {
+  garments: readonly Garment[];
   onReady: () => void;
   onLost: () => void;
 };
@@ -56,12 +58,15 @@ function NeutralLights() {
   );
 }
 
-export default function Scene({ onReady, onLost }: Props) {
+export default function Scene({ garments, onReady, onLost }: Props) {
   const maxPixelRatio = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
 
   const frame = useRef<HTMLDivElement>(null);
   const running = useOnScreen(frame);
   const reducedMotion = useReducedMotion();
+  // The still image stays up until the first outfit is on.
+  const [dressed, setDressed] = useState(false);
+  const onDressed = useCallback(() => setDressed(true), []);
   // Phase 1 adds the picker. Until then `?helmet=chrome` or `?helmet=pearl` shows the other finishes.
   const wanted = new URLSearchParams(window.location.search).get("helmet");
   const finish = isFinish(wanted) ? wanted : DEFAULT_FINISH;
@@ -84,13 +89,13 @@ export default function Scene({ onReady, onLost }: Props) {
         }}
       >
         <NeutralLights />
-        <Avatar reducedMotion={reducedMotion} finish={finish} />
+        <Avatar reducedMotion={reducedMotion} finish={finish} garments={garments} onDressed={onDressed} />
         <Resume running={running} />
         <mesh rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[8, 8]} />
           <shadowMaterial opacity={0.22} />
         </mesh>
-        <FirstFrame onReady={onReady} />
+        {dressed && <FirstFrame onReady={onReady} />}
       </Canvas>
     </div>
   );

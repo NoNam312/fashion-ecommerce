@@ -18,5 +18,7 @@ pnpm dev
 | `pnpm typecheck` | TypeScript |
 | `pnpm lint` | ESLint |
 | `pnpm test` | Unit tests |
-| `pnpm e2e` | Builds, then runs browser tests at desktop and phone sizes |
+| `pnpm e2e` | Builds with the test clothes switched on, then runs browser tests at desktop and phone sizes |
+| `pnpm models:test` | Re-creates the plain test clothes used to check swapping |
+| `pnpm models:drape` | Cuts, sews and drapes the garments modelled from real listings (about a minute) |
 | `pnpm poster` | Re-captures the still image shown without 3D (needs `pnpm dev` running) |

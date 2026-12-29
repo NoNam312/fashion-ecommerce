@@ -7,7 +7,8 @@ import {
   Vector3,
   VectorKeyframeTrack,
 } from "three";
-import { BONE_NAMES, jointAt } from "../skeleton";
+// The extension lets Node run this file directly from scripts/.
+import { BONE_NAMES, jointAt } from "../skeleton.ts";
 
 /**
  * Layer 1, made in code for the stand-in: breathing, a slow weight shift and small hand movement.

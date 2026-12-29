@@ -1,4 +1,5 @@
 import {
+  BackSide,
   BufferGeometry,
   CylinderGeometry,
   DoubleSide,
@@ -84,9 +85,9 @@ function sheet(rows: Vector3[][], closed = false): BufferGeometry {
 
 const range = (count: number) => Array.from({ length: count + 1 }, (_, i) => i / count);
 
-function buildShell() {
-  const rows = range(44).map((v) =>
-    range(79).map((u) => shellPoint(u * (79 / 80) * Math.PI * 2 - Math.PI, lerp(RIM, Math.PI / 2, v))),
+function buildShell(around = 80, up = 44) {
+  const rows = range(up).map((v) =>
+    Array.from({ length: around }, (_, i) => shellPoint((i / around) * Math.PI * 2 - Math.PI, lerp(RIM, Math.PI / 2, v))),
   );
   return sheet(rows, true);
 }
@@ -97,7 +98,7 @@ function buildCollar() {
     range(47).map((u) => {
       const lon = u * (47 / 48) * Math.PI * 2 - Math.PI;
       const edge = shellPoint(lon, RIM);
-      const neck = new Vector3(0.056 * Math.sin(lon), edge.y + 0.012, 0.058 * Math.cos(lon));
+      const neck = new Vector3(0.044 * Math.sin(lon), edge.y + 0.014, 0.046 * Math.cos(lon));
       return edge.lerp(neck, v).add(new Vector3(0, -0.007 * Math.sin(Math.PI * v), 0));
     }),
   );
@@ -201,6 +202,7 @@ export function createHelmet(finish: Finish = DEFAULT_FINISH) {
     visor: new MeshPhysicalMaterial({ color: look.visor, metalness: 1, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03 }),
     stripe: new MeshPhysicalMaterial({ color: look.stripe, roughness: 0.3, clearcoat: 1, side: DoubleSide }),
     rubber: new MeshPhysicalMaterial({ color: "#060607", roughness: 0.65, side: DoubleSide }),
+    lining: new MeshPhysicalMaterial({ color: "#060607", roughness: 0.9, side: BackSide }),
     trim: new MeshPhysicalMaterial({ color: look.trim, metalness: 0.9, roughness: 0.3, side: DoubleSide }),
     metal: new MeshPhysicalMaterial({ color: "#dfe4ea", metalness: 1, roughness: 0.14 }),
   };
@@ -217,6 +219,8 @@ export function createHelmet(finish: Finish = DEFAULT_FINISH) {
   };
 
   add(buildShell(), materials.shell);
+  // Without a lining you could see straight through the shell from behind.
+  add(buildShell(32, 12), materials.lining);
   add(buildCollar(), materials.rubber);
   add(buildSeal(), materials.rubber);
   add(buildVisor(), materials.visor);

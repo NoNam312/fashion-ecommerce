@@ -11,5 +11,11 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome" } },
     { name: "phone", use: { ...devices["Pixel 7"], channel: "chrome" } },
   ],
-  webServer: { command: "pnpm start -p 3100", url, reuseExistingServer: false },
+  webServer: {
+    command: "pnpm build && pnpm start -p 3100",
+    env: { TEST_GARMENTS: "1" },
+    url,
+    timeout: 120_000,
+    reuseExistingServer: false,
+  },
 });

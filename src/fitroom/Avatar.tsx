@@ -5,6 +5,9 @@ import { useEffect, useMemo } from "react";
 import { AnimationMixer, Vector3 } from "three";
 import { createBaseIdle } from "./idle/base";
 import { Gaze, anglesTowards } from "./idle/gaze";
+import type { Garment } from "@/lib/garments";
+import { SLOTS, useOutfit, type Outfit } from "@/store/outfit";
+import { Wardrobe } from "./garments";
 import type { Finish } from "./helmet";
 import { createStandIn } from "./standIn";
 import { createStudio } from "./studio";
@@ -15,9 +18,18 @@ const CURSOR_DISTANCE = 0.9;
 const LONGEST_STEP = 0.1;
 const FADE_SECONDS = 0.4;
 
+type Props = {
+  reducedMotion: boolean;
+  finish: Finish;
+  garments: readonly Garment[];
+  /** Called once the first outfit is on, or has failed to load. */
+  onDressed: () => void;
+};
+
 /** Owns the rig and the single per-frame update: mixer, then gaze, then (Phase 1) springs. */
-export function Avatar({ reducedMotion, finish }: { reducedMotion: boolean; finish: Finish }) {
+export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
   const camera = useThree((state) => state.camera);
+  const scene = useThree((state) => state.scene);
   const renderer = useThree((state) => state.gl);
   const canvas = renderer.domElement;
 
@@ -41,6 +53,31 @@ export function Avatar({ reducedMotion, finish }: { reducedMotion: boolean; fini
       studio.dispose();
     };
   }, [rig, renderer]);
+
+  useEffect(() => {
+    const wardrobe = new Wardrobe({
+      bones: rig.figure.bones,
+      body: rig.figure.group,
+      setHidden: rig.figure.setHidden,
+      onStatus: useOutfit.getState().setStatus,
+      prepare: (model) => renderer.compileAsync(model, camera, scene),
+    });
+    const dress = (outfit: Outfit) =>
+      Promise.all(SLOTS.map((slot) => wardrobe.wear(slot, garments.find((garment) => garment.slug === outfit[slot]))));
+
+    let gone = false;
+    void dress(useOutfit.getState().outfit).then(() => {
+      if (!gone) onDressed();
+    });
+    const stop = useOutfit.subscribe((state, before) => {
+      if (state.outfit !== before.outfit) void dress(state.outfit);
+    });
+    return () => {
+      gone = true;
+      stop();
+      wardrobe.dispose();
+    };
+  }, [rig, garments, onDressed, renderer, camera, scene]);
 
   useEffect(
     () => () => {

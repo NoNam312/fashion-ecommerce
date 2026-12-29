@@ -13,3 +13,6 @@ next-env.d.ts
 !.env.example
 
 .claude/settings.local.json
+
+# Supplier photos used as modelling reference. Not ours to publish.
+references/

@@ -9,6 +9,8 @@ try {
   await page.goto(url);
   const stage = page.locator("[data-stage=live]");
   await stage.waitFor({ timeout: 30_000 });
+  // Test garments must not end up in the still image.
+  for (const none of await page.getByRole("radio", { name: "None" }).all()) await none.check({ force: true });
   await page.addStyleTag({
     content: `html, body { background: transparent !important; }
       body * { visibility: hidden; }

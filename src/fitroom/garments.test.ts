@@ -1,0 +1,307 @@
+import { readFile } from "node:fs/promises";
+import {
+  AnimationMixer,
+  Bone,
+  type BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+  Raycaster,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+} from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { describe, expect, it, vi } from "vitest";
+import { TEST_GARMENTS, type Garment } from "@/lib/garments";
+import type { Region } from "./skeleton";
+import { Wardrobe, attachToSkeleton, type LoadModel } from "./garments";
+import { createBaseIdle } from "./idle/base";
+import { createStandIn } from "./standIn";
+
+const readGlb: LoadModel = async (url) => {
+  const file = await readFile(`public${url}`);
+  // Node cannot decode images, and these tests only look at shape and weights, so load without textures.
+  const jsonLength = file.readUInt32LE(12);
+  const json = JSON.parse(file.toString("utf8", 20, 20 + jsonLength));
+  json.materials = json.materials.map(() => ({ doubleSided: true }));
+  for (const key of ["images", "textures", "samplers", "extensionsUsed", "extensionsRequired"]) delete json[key];
+  file.write(JSON.stringify(json).padEnd(jsonLength), 20);
+  const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
+  return (await new GLTFLoader().parseAsync(buffer, "")).scene;
+};
+
+const garment = (slug: string, slot: Garment["slot"] = "top", hides: Region[] = ["torso"]): Garment => ({
+  slug,
+  name: slug,
+  slot,
+  modelUrl: slug,
+  hides,
+});
+
+/** A minimal garment model with one bone. */
+function fakeModel(bone = "chest") {
+  const group = new Group();
+  const joint = new Bone();
+  joint.name = bone;
+  const mesh = new SkinnedMesh(new BufferGeometry());
+  group.add(joint, mesh);
+  mesh.bind(new Skeleton([joint]));
+  return group;
+}
+
+/** Loads finish only when the test says so. */
+function manualLoads() {
+  const pending = new Map<string, { finish: (model?: Object3D) => void; fail: () => void }>();
+  const load = vi.fn<LoadModel>(
+    (url) =>
+      new Promise((resolve, reject) => {
+        pending.set(url, { finish: (model = fakeModel()) => resolve(model), fail: () => reject(new Error("offline")) });
+      }),
+  );
+  return { load, finish: (url: string) => pending.get(url)!.finish(), fail: (url: string) => pending.get(url)!.fail() };
+}
+
+function setUp(load: LoadModel) {
+  const figure = createStandIn();
+  const body = new Group();
+  const onStatus = vi.fn();
+  const wardrobe = new Wardrobe({ bones: figure.bones, body, setHidden: figure.setHidden, onStatus, load });
+  const hidden = () => new Set(figure.meshes.filter((mesh) => !mesh.visible).map((mesh) => mesh.userData.part));
+  return { figure, body, wardrobe, onStatus, hidden };
+}
+
+describe("attaching a garment", () => {
+  it.each(TEST_GARMENTS)("$slug lines up with the avatar and follows it", async ({ modelUrl }) => {
+    const figure = createStandIn();
+    const worn = attachToSkeleton(await readGlb(modelUrl), figure.bones);
+    figure.group.add(worn);
+    figure.group.updateMatrixWorld(true);
+    const mesh = worn.children[0] as SkinnedMesh;
+    const position = mesh.geometry.getAttribute("position");
+    const at = (i: number) => mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i));
+
+    // In the rest pose nothing may move, even though the file lists its bones in another order.
+    let furthest = 0;
+    for (let i = 0; i < position.count; i += 7) {
+      furthest = Math.max(furthest, at(i).distanceTo(new Vector3().fromBufferAttribute(position, i)));
+    }
+    expect(furthest).toBeLessThan(1e-4);
+
+    const before = at(0);
+    const mixer = new AnimationMixer(figure.group);
+    mixer.clipAction(createBaseIdle()).play();
+    mixer.update(2);
+    figure.group.updateMatrixWorld(true);
+    expect(at(0).distanceTo(before)).toBeGreaterThan(0.001);
+  });
+
+  it.each(TEST_GARMENTS)("$slug fits the garment budget and has sound weights", async ({ modelUrl, slot }) => {
+    const mesh = (await readGlb(modelUrl)).getObjectByProperty("type", "SkinnedMesh") as SkinnedMesh;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, BufferAttribute>;
+    expect(mesh.geometry.index!.count / 3).toBeLessThanOrEqual(15_000);
+    expect(Array.isArray(mesh.material)).toBe(false);
+
+    const slots = [0, 1, 2, 3];
+    let worstSum = 0;
+    let strayTrunk = 0;
+    for (let i = 0; i < position!.count; i++) {
+      const weights = slots.map((c) => skinWeight!.getComponent(i, c));
+      worstSum = Math.max(worstSum, Math.abs(weights.reduce((a, b) => a + b) - 1));
+      // A trouser leg follows the leg inside it. If part of it follows the hips, it stays behind.
+      if (slot !== "bottom" || position!.getY(i) > 0.67) continue;
+      slots.forEach((c) => {
+        const bone = mesh.skeleton.bones[skinIndex!.getComponent(i, c)]!.name;
+        if (!/^(thigh|calf)_/.test(bone)) strayTrunk = Math.max(strayTrunk, weights[c]!);
+      });
+    }
+    expect(worstSum).toBeLessThan(1e-3);
+    expect(strayTrunk).toBeLessThan(1e-3);
+  });
+
+  it("never lets one part of the baggy jeans follow both legs", async () => {
+    const mesh = (await readGlb("/models/test/faded-baggy-jeans.glb")).getObjectByProperty("type", "SkinnedMesh") as SkinnedMesh;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, BufferAttribute>;
+    let mixed = 0;
+    for (let i = 0; i < position!.count; i++) {
+      // Above this is the crotch seam, whose centre line belongs to both legs equally.
+      if (position!.getY(i) > 0.7) continue;
+      const pull = { l: 0, r: 0 };
+      for (let c = 0; c < 4; c++) {
+        const side = mesh.skeleton.bones[skinIndex!.getComponent(i, c)]!.name.at(-1);
+        if (side === "l" || side === "r") pull[side] += skinWeight!.getComponent(i, c);
+      }
+      mixed = Math.max(mixed, Math.min(pull.l, pull.r));
+    }
+    expect(mixed).toBeLessThan(1e-3);
+  });
+
+  it("keeps the jeans inside the long sleeve through the whole idle", async () => {
+    const figure = createStandIn();
+    const [top, jeans] = await Promise.all(
+      ["tribal-long-sleeve", "faded-baggy-jeans"].map(async (slug) => {
+        const worn = attachToSkeleton(await readGlb(`/models/test/${slug}.glb`), figure.bones);
+        figure.group.add(worn);
+        return worn.children[0] as SkinnedMesh;
+      }),
+    );
+    const mixer = new AnimationMixer(figure.group);
+    const clip = createBaseIdle();
+    mixer.clipAction(clip).play();
+    const posed = (mesh: SkinnedMesh, i: number) =>
+      mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), i));
+
+    const poking: string[] = [];
+    for (let k = 0; k < 6; k++) {
+      mixer.setTime((clip.duration * k) / 6);
+      figure.group.updateMatrixWorld(true);
+      const shell = new BufferGeometry().setFromPoints(
+        Array.from({ length: top!.geometry.getAttribute("position").count }, (_, i) => posed(top!, i)),
+      );
+      shell.setIndex(top!.geometry.index);
+      const cloth = new Mesh(shell, new MeshBasicMaterial({ side: DoubleSide }));
+      for (let i = 0; i < jeans!.geometry.getAttribute("position").count; i += 5) {
+        const at = posed(jeans!, i);
+        // The top's hem hangs at about 0.82 m. Everything of the jeans above it must be covered.
+        if (at.y < 0.845) continue;
+        const outward = new Vector3(at.x, 0, at.z).normalize();
+        if (new Raycaster(at, outward, 0, 0.4).intersectObject(cloth).length === 0) poking.push(`${k}: ${at.toArray().map((v) => v.toFixed(2))}`);
+      }
+    }
+    expect(poking).toEqual([]);
+  }, 30_000);
+
+  it("keeps the shoes from poking through the jeans", async () => {
+    const figure = createStandIn();
+    const jeans = attachToSkeleton(await readGlb("/models/test/faded-baggy-jeans.glb"), figure.bones);
+    figure.group.add(jeans);
+    const cloth = jeans.children[0] as SkinnedMesh;
+    const feet = figure.meshes.filter((mesh) => mesh.userData.part === "feet");
+    expect(feet.length).toBeGreaterThan(0);
+    const mixer = new AnimationMixer(figure.group);
+    const clip = createBaseIdle();
+    mixer.clipAction(clip).play();
+    const pose = (mesh: SkinnedMesh) => {
+      const position = mesh.geometry.getAttribute("position");
+      return Array.from({ length: position.count }, (_, i) => mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i)));
+    };
+
+    let inside = 0;
+    for (let k = 0; k < 6; k++) {
+      mixer.setTime((clip.duration * k) / 6);
+      figure.group.updateMatrixWorld(true);
+      const shoes = feet.map((foot) => {
+        const shape = new BufferGeometry().setFromPoints(pose(foot));
+        shape.setIndex(foot.geometry.index);
+        return new Mesh(shape, new MeshBasicMaterial({ side: DoubleSide }));
+      });
+      for (const at of pose(cloth)) {
+        // Cloth inside a shoe crosses its surface an odd number of times on the way out.
+        if (at.y > 0.12) continue;
+        const ray = new Raycaster(at, new Vector3(0.05, -1, 0.03).normalize());
+        if (shoes.some((shoe) => new Set(ray.intersectObject(shoe).map((hit) => hit.distance.toFixed(5))).size % 2 === 1)) inside++;
+      }
+    }
+    expect(inside).toBe(0);
+  }, 30_000);
+
+  it("refuses a garment made for a different skeleton", () => {
+    expect(() => attachToSkeleton(fakeModel("tail"), createStandIn().bones)).toThrow("tail");
+  });
+});
+
+describe("swapping", () => {
+  it("keeps the old garment on until the new one is ready", async () => {
+    const { load, finish } = manualLoads();
+    const { body, wardrobe, hidden } = setUp(load);
+    const first = wardrobe.wear("top", garment("a"));
+    finish("a");
+    await first;
+    const worn = body.children[0];
+
+    const second = wardrobe.wear("top", garment("b", "top", ["torso", "forearms"]));
+    expect(body.children).toEqual([worn]);
+    expect(hidden()).toEqual(new Set(["torso"]));
+
+    finish("b");
+    await second;
+    expect(body.children).toHaveLength(1);
+    expect(body.children[0]).not.toBe(worn);
+    expect(hidden()).toEqual(new Set(["torso", "forearms"]));
+  });
+
+  it("ends on the last choice, whatever order the loads finish in", async () => {
+    const { load, finish } = manualLoads();
+    const { body, wardrobe, onStatus } = setUp(load);
+    const all = ["a", "b", "c"].map((slug) => wardrobe.wear("top", garment(slug)));
+    finish("c");
+    await all[2];
+    const last = body.children[0];
+    finish("a");
+    finish("b");
+    await Promise.all(all);
+    expect(body.children).toEqual([last]);
+    expect(onStatus.mock.calls.filter(([, status]) => status === "worn")).toHaveLength(1);
+  });
+
+  it("keeps the old garment when a load fails, and can try again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { load, finish, fail } = manualLoads();
+    const { body, wardrobe, onStatus } = setUp(load);
+    const first = wardrobe.wear("top", garment("a"));
+    finish("a");
+    await first;
+    const worn = body.children[0];
+
+    const broken = wardrobe.wear("top", garment("b"));
+    fail("b");
+    await broken;
+    expect(body.children).toEqual([worn]);
+    expect(onStatus).toHaveBeenLastCalledWith("top", "failed");
+
+    const again = wardrobe.wear("top", garment("b"));
+    finish("b");
+    await again;
+    expect(onStatus).toHaveBeenLastCalledWith("top", "worn");
+  });
+
+  it("shows the body again when a slot is emptied", async () => {
+    const { wardrobe, body, hidden } = setUp(async () => fakeModel());
+    await wardrobe.wear("top", garment("a"));
+    await wardrobe.wear("bottom", garment("b", "bottom", ["hips"]));
+    await wardrobe.wear("top", undefined);
+    expect(body.children).toHaveLength(1);
+    expect(hidden()).toEqual(new Set(["hips"]));
+  });
+
+  it("remembers recent garments, frees old ones, and never frees what is worn", async () => {
+    const freed: string[] = [];
+    const load = vi.fn<LoadModel>(async (url) => {
+      const model = fakeModel();
+      (model.children[1] as SkinnedMesh).geometry.addEventListener("dispose", () => freed.push(url));
+      return model;
+    });
+    const { wardrobe } = setUp(load);
+    await wardrobe.wear("bottom", garment("jean", "bottom"));
+    for (let i = 0; i < 10; i++) await wardrobe.wear("top", garment(`top-${i}`));
+    await Promise.resolve();
+    expect(freed).toEqual(["top-0", "top-1", "top-2"]);
+
+    load.mockClear();
+    await wardrobe.wear("top", garment("top-8"));
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("ignores loads that finish after it is thrown away", async () => {
+    const { load, finish } = manualLoads();
+    const { body, wardrobe } = setUp(load);
+    const late = wardrobe.wear("top", garment("a"));
+    wardrobe.dispose();
+    finish("a");
+    await late;
+    expect(body.children).toHaveLength(0);
+  });
+});

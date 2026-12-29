@@ -43,7 +43,7 @@ Each vibe is a theme applied to scene and UI together. Starter set, to be refine
 
 | Vibe | Backdrop | Accent | Clothes it suits |
 |---|---|---|---|
-| `chrome` | silver-grey `#C9CED6` | ice blue `#8FD3FF` | metallics, moto jackets, wraparounds |
+| `chrome` | silver-grey `#C9CED6` | ice blue `#8FD3FF` | metallics, faded zip hoodies, wraparounds |
 | `bubble` | candy pink `#FF9FCB` | lime `#C6FF3D` | baby tees, velour, platform shoes |
 | `cyber` | near-black `#0B0D10` | acid green `#9DFF00` | baggy cargos, mesh, techwear |
 | `street` | washed denim `#6F8FB5` | orange `#FF6A1A` | baggy denim, jerseys, skate shoes |
@@ -139,6 +139,8 @@ Spring bones that exist only on a garment (strings, hems) are the exception: att
 - A non-zero `useFrame` priority turns off automatic rendering in React Three Fiber. Leave it at 0.
 - Skinned meshes can vanish at screen edges because of stale bounds. Set `frustumCulled = false` on avatar and garments.
 - Dispose geometry, materials and textures when a garment leaves the cache. Keep about the last 8.
+- Test garments (`public/models/test/`) show only in development and browser tests, never in a normal production build.
+- A garment must overlap the edges of every region it hides, or a gap shows. Check from the back and sides as well as the front.
 - Load the new garment fully before removing the old one. The character is never undressed mid-swap.
 
 ### Clipping
@@ -163,7 +165,7 @@ Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the sce
 
 1. **Pick** the product (see Sourcing) and order a sample.
 2. **Photograph** the sample front, back and details. Use our own photos in the shop too.
-3. **Block out** the shape. Either start from our own template library (tee, baby tee, hoodie, moto jacket, baggy jean, cargo, mini skirt) or run photos through an image-to-3D tool for a rough base.
+3. **Block out** the shape. Either start from our own template library (washed tee, zip hoodie, long sleeve, baggy jean, jorts, cargo) or run photos through an image-to-3D tool for a rough base.
 4. **Fit and clean** in Blender: conform to the avatar, retopologise, UV, transfer weights from the body, fix by hand.
 5. **Texture** from the sample photos. Match colour against the real item under neutral light.
 6. **Export**, then run `models:optimise` and `models:check` (bone names, triangle count, file size, material count).
@@ -178,7 +180,10 @@ Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the sce
 
 ## Sourcing and orders
 
-- Pick pieces that suit our vibes first, then model them for the character.
+- **Menswear first.** Womenswear comes later.
+- The look is Y2K streetwear, not motorcycle wear. The helmet is only the character's identity, so never pick clothes to match it.
+- Pick pieces that suit our vibes first, then model them for the character. Model from real listings and samples, never from imagination.
+- Supplier photos are modelling reference only. Keep them in `references/`, which git ignores.
 - A sample is **one unit per item**, for checking quality, colour and measurements and taking our own photos. It is not stock.
 - Curate by hand. Every item needs a vibe tag, a consistent supplier history, size chart in centimetres, and a sample we have handled.
 - **No counterfeits.** Reject anything with a brand logo, character, team or band name, or a copied designer print. This is common in Y2K listings.
