@@ -22,21 +22,44 @@ test("the character stays on screen and puts on the piece you choose", async ({ 
   await page.getByRole("heading", { name: "The pieces" }).scrollIntoViewIfNeeded();
   await page.evaluate(() => scrollTo(0, innerHeight));
   await expect(page.locator("canvas")).toBeInViewport({ ratio: 0.99 });
-  if (!isMobile) {
-    await expect(wear).toHaveCSS("opacity", "0");
-    await card(page, "Test tee").hover();
+  const photo = card(page, "Test tee").getByRole("img");
+  await expect(wear).toHaveCSS("opacity", "0");
+  if (isMobile) {
+    // The first tap shows the button, even right where it is, and never puts the piece on by itself.
+    const box = (await wear.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(wear).toHaveText("Wear");
+  } else {
+    await photo.hover();
   }
   await expect(wear).toHaveCSS("opacity", "1");
   await wear.click();
   await expect(wear).toHaveText("Take off");
-  if (!isMobile) {
-    // Moving away hides it again, even straight after a click.
-    await card(page, "Photo-only hoodie").hover();
-    await expect(wear).toHaveCSS("opacity", "0");
-  }
+  // Moving away, or tapping something else, hides it again, even straight after a click.
+  const other = card(page, "Photo-only hoodie").getByRole("img");
+  await (isMobile ? other.tap() : other.hover());
+  await expect(wear).toHaveCSS("opacity", "0");
   await expect(card(page, "Photo-only hoodie").getByRole("button")).toHaveCount(0);
+  await (isMobile ? photo.tap() : photo.hover());
   await wear.click();
   await expect(wear).toHaveText("Wear");
+});
+
+test("a laptop that says it has no mouse still hides the button until it is pointed at", async ({ browser, isMobile }) => {
+  test.skip(isMobile);
+  // Chrome then reports (hover: none) and (any-hover: none), as a touchscreen laptop can, yet a mouse still works.
+  const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 1333, height: 740 } });
+  await page.goto("/");
+  await live(page);
+  expect(await page.evaluate(() => matchMedia("(any-hover: hover)").matches)).toBe(false);
+  const wear = card(page, "Test tee").getByRole("button");
+  await page.getByRole("heading", { name: "The pieces" }).scrollIntoViewIfNeeded();
+  await expect(wear).toHaveCSS("opacity", "0");
+  await card(page, "Test tee").getByRole("img").hover();
+  await expect(wear).toHaveCSS("opacity", "1");
+  await page.getByRole("heading", { name: "The pieces" }).hover();
+  await expect(wear).toHaveCSS("opacity", "0");
+  await page.close();
 });
 
 test("a piece can be worn with the keyboard, and tried again if it fails", async ({ page }) => {

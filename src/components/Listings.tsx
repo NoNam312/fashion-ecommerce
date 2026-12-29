@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Listing } from "@/lib/listings";
 import { useOutfit } from "@/store/outfit";
 import { useStage } from "@/store/stage";
@@ -48,6 +48,21 @@ const range = (sizes: string[]) => (sizes.length > 1 ? `${sizes[0]} to ${sizes.a
 export function Listings({ pieces }: { pieces: readonly Listing[] }) {
   const live = useStage((state) => state.live);
   const [message, setMessage] = useState("");
+  // The piece whose button shows. This follows real pointers, because touchscreen laptops can tell CSS they have no mouse.
+  const [pointed, setPointed] = useState<string>();
+
+  useEffect(() => {
+    const away = (event: PointerEvent) => {
+      if (!(event.target as Element).closest(".listing-card")) setPointed(undefined);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, []);
+
+  const point = (piece: Listing) => {
+    setPointed(piece.slug);
+    if (piece.modelUrl && live) warm(piece.modelUrl);
+  };
 
   return (
     <section aria-labelledby="pieces" className="listing">
@@ -58,11 +73,19 @@ export function Listings({ pieces }: { pieces: readonly Listing[] }) {
           The pieces
         </h2>
         <p className="mt-3 max-w-sm text-ink-muted">
-          Put a piece on the character to see it with the rest of the fit. Preview only, nothing is for sale yet.
+          Point at a piece, or tap it, to put it on the character and see it with the rest of the fit. Preview only, nothing is for sale yet.
         </p>
         <ul className="listing-grid">
           {pieces.map((piece) => (
-            <li key={piece.slug} className="listing-card" onPointerEnter={() => piece.modelUrl && live && warm(piece.modelUrl)}>
+            <li
+              key={piece.slug}
+              className="listing-card"
+              data-pointed={pointed === piece.slug || undefined}
+              // A finger only passing by to scroll doesn't count. A tap does, and arrives as a click.
+              onPointerEnter={(event) => event.pointerType !== "touch" && point(piece)}
+              onPointerLeave={(event) => event.pointerType !== "touch" && setPointed(undefined)}
+              onClick={() => point(piece)}
+            >
               <div className="listing-photo">
                 <Image
                   src={`/api/listing-photo/${piece.slug}`}

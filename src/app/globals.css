@@ -155,23 +155,21 @@ body {
   outline-offset: 3px;
 }
 
-/* With a mouse, the button shows only while you point at the piece (or tab to it). A touchscreen laptop may call touch its
-   main input, so this asks for any mouse or trackpad. Touch alone has no pointing, so there the button stays. */
-@media (any-hover: hover) {
-  .listing-card:not(:hover, :has(:focus-visible)) .listing-wear {
-    opacity: 0;
+/* Hidden until someone points at the piece, taps it or tabs to it (see Listings.tsx). Hidden, it can't be pressed by accident. */
+.listing-card:not([data-pointed], :has(:focus-visible)) .listing-wear {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .listing-wear {
+    transition:
+      opacity 0.25s ease-out,
+      translate 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .listing-wear {
-      transition:
-        opacity 0.25s ease-out,
-        translate 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    .listing-card:not(:hover, :has(:focus-visible)) .listing-wear {
-      translate: -50% 0.6rem;
-    }
+  .listing-card:not([data-pointed], :has(:focus-visible)) .listing-wear {
+    translate: -50% 0.6rem;
   }
 }
 
