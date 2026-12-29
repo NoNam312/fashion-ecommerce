@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Neutral base. Each vibe overrides these variables from Phase 1. */
+:root {
+  --backdrop: #e4e6e9;
+  --ink: #15171a;
+  --ink-muted: #4c5157;
+  --line: #a4a9af;
+}
+
+@theme inline {
+  --color-backdrop: var(--backdrop);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --font-sans: Arial, Helvetica, sans-serif;
+}
+
+body {
+  background: var(--backdrop);
+  color: var(--ink);
+}
