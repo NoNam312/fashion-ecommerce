@@ -57,10 +57,13 @@ function plantLeg(side: "l" | "r", hipsMove: Vector3, hipsTurn: Quaternion) {
   };
 }
 
+/** How full the lungs are, from 0 to 1, at a time in either idle clip. The power makes the breath out linger. */
+export const breathAt = (seconds: number) =>
+  Math.pow(0.5 + 0.5 * Math.sin(((seconds / IDLE_SECONDS) * BREATHS - 0.25) * Math.PI * 2), 1.3);
+
 function poseAt(phase: number, still: boolean) {
   const wave = (cycles: number, delay = 0) => Math.sin((phase * cycles - delay) * Math.PI * 2);
-  /** 0 when empty, 1 when full. The power makes the breath out linger. */
-  const breath = Math.pow(0.5 + 0.5 * wave(BREATHS, 0.25), 1.3);
+  const breath = breathAt(phase * IDLE_SECONDS);
   const move = still ? 0 : 1;
   // Flattened peaks, so weight rests on each leg for a moment before moving on.
   const shift = (move * Math.tanh(1.6 * wave(1))) / Math.tanh(1.6);

@@ -19,7 +19,9 @@ import { describe, expect, it, vi } from "vitest";
 import { TEST_GARMENTS, type Garment } from "@/lib/garments";
 import type { Region } from "./skeleton";
 import { Wardrobe, attachToSkeleton, type LoadModel } from "./garments";
-import { createBaseIdle } from "./idle/base";
+import { IDLE_SECONDS, breathAt, createBaseIdle } from "./idle/base";
+import { Gaze } from "./idle/gaze";
+import { Springs, loosen, swayed } from "./idle/springs";
 import { createStandIn } from "./standIn";
 
 const readGlb: LoadModel = async (url) => {
@@ -72,6 +74,46 @@ function setUp(load: LoadModel) {
   const wardrobe = new Wardrobe({ bones: figure.bones, body, setHidden: figure.setHidden, onStatus, load });
   const hidden = () => new Set(figure.meshes.filter((mesh) => !mesh.visible).map((mesh) => mesh.userData.part));
   return { figure, body, wardrobe, onStatus, hidden };
+}
+
+/** Dresses a figure, then plays idle, gaze and cloth springs together and stops at six moments of the loop. */
+async function wearing(...slugs: string[]) {
+  const figure = createStandIn();
+  const springs = new Springs(figure.bones);
+  const worn = await Promise.all(
+    slugs.map(async (slug) => {
+      const { modelUrl, slot } = TEST_GARMENTS.find((item) => item.slug === slug)!;
+      const model = attachToSkeleton(await readGlb(modelUrl), figure.bones);
+      figure.group.add(model);
+      const mesh = model.children[0] as SkinnedMesh;
+      const sway = slot === "bottom" ? springs.bottom : springs.top;
+      loosen(mesh, slot, sway);
+      return { mesh, sway };
+    }),
+  );
+  const posed = ({ mesh, sway }: (typeof worn)[number], i: number) =>
+    swayed(
+      mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), i)),
+      mesh.geometry.getAttribute("loose") as BufferAttribute,
+      i,
+      sway,
+    );
+  const mixer = new AnimationMixer(figure.group);
+  const action = mixer.clipAction(createBaseIdle()).play();
+  const gaze = new Gaze(figure.bones, () => 0.5);
+  const play = (check: (moment: number) => void) => {
+    const frames = IDLE_SECONDS * 60;
+    for (let k = 1; k <= frames; k++) {
+      gaze.undo();
+      mixer.update(1 / 60);
+      // Glancing hard from side to side is the most the cloth ever has to cope with.
+      if (k % 60 === 1) gaze.lookAt({ yaw: k % 120 === 1 ? 0.87 : -0.87, pitch: 0.2 });
+      gaze.apply(figure.group, 1 / 60);
+      springs.update(figure.group, breathAt(action.time), 1 / 60);
+      if (k % (frames / 6) === 0) check(k / (frames / 6));
+    }
+  };
+  return { figure, worn, posed, play };
 }
 
 describe("attaching a garment", () => {
@@ -140,71 +182,51 @@ describe("attaching a garment", () => {
   });
 
   it("keeps the jeans inside the long sleeve through the whole idle", async () => {
-    const figure = createStandIn();
-    const [top, jeans] = await Promise.all(
-      ["tribal-long-sleeve", "faded-baggy-jeans"].map(async (slug) => {
-        const worn = attachToSkeleton(await readGlb(`/models/test/${slug}.glb`), figure.bones);
-        figure.group.add(worn);
-        return worn.children[0] as SkinnedMesh;
-      }),
-    );
-    const mixer = new AnimationMixer(figure.group);
-    const clip = createBaseIdle();
-    mixer.clipAction(clip).play();
-    const posed = (mesh: SkinnedMesh, i: number) =>
-      mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), i));
-
+    const { worn, posed, play } = await wearing("tribal-long-sleeve", "faded-baggy-jeans");
+    const [top, jeans] = worn;
     const poking: string[] = [];
-    for (let k = 0; k < 6; k++) {
-      mixer.setTime((clip.duration * k) / 6);
-      figure.group.updateMatrixWorld(true);
+    play((k) => {
       const shell = new BufferGeometry().setFromPoints(
-        Array.from({ length: top!.geometry.getAttribute("position").count }, (_, i) => posed(top!, i)),
+        Array.from({ length: top!.mesh.geometry.getAttribute("position").count }, (_, i) => posed(top!, i)),
       );
-      shell.setIndex(top!.geometry.index);
+      shell.setIndex(top!.mesh.geometry.index);
       const cloth = new Mesh(shell, new MeshBasicMaterial({ side: DoubleSide }));
-      for (let i = 0; i < jeans!.geometry.getAttribute("position").count; i += 5) {
+      for (let i = 0; i < jeans!.mesh.geometry.getAttribute("position").count; i += 5) {
         const at = posed(jeans!, i);
         // The top's hem hangs at about 0.82 m. Everything of the jeans above it must be covered.
         if (at.y < 0.845) continue;
         const outward = new Vector3(at.x, 0, at.z).normalize();
         if (new Raycaster(at, outward, 0, 0.4).intersectObject(cloth).length === 0) poking.push(`${k}: ${at.toArray().map((v) => v.toFixed(2))}`);
       }
-    }
+    });
     expect(poking).toEqual([]);
   }, 30_000);
 
   it("keeps the shoes from poking through the jeans", async () => {
-    const figure = createStandIn();
-    const jeans = attachToSkeleton(await readGlb("/models/test/faded-baggy-jeans.glb"), figure.bones);
-    figure.group.add(jeans);
-    const cloth = jeans.children[0] as SkinnedMesh;
+    const { figure, worn, posed, play } = await wearing("faded-baggy-jeans");
+    const cloth = worn[0]!;
     const feet = figure.meshes.filter((mesh) => mesh.userData.part === "feet");
     expect(feet.length).toBeGreaterThan(0);
-    const mixer = new AnimationMixer(figure.group);
-    const clip = createBaseIdle();
-    mixer.clipAction(clip).play();
     const pose = (mesh: SkinnedMesh) => {
       const position = mesh.geometry.getAttribute("position");
       return Array.from({ length: position.count }, (_, i) => mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i)));
     };
 
     let inside = 0;
-    for (let k = 0; k < 6; k++) {
-      mixer.setTime((clip.duration * k) / 6);
-      figure.group.updateMatrixWorld(true);
+    play(() => {
       const shoes = feet.map((foot) => {
         const shape = new BufferGeometry().setFromPoints(pose(foot));
         shape.setIndex(foot.geometry.index);
         return new Mesh(shape, new MeshBasicMaterial({ side: DoubleSide }));
       });
-      for (const at of pose(cloth)) {
+      for (let i = 0; i < cloth.mesh.geometry.getAttribute("position").count; i++) {
+        const at = posed(cloth, i);
         // Cloth inside a shoe crosses its surface an odd number of times on the way out.
         if (at.y > 0.12) continue;
         const ray = new Raycaster(at, new Vector3(0.05, -1, 0.03).normalize());
         if (shoes.some((shoe) => new Set(ray.intersectObject(shoe).map((hit) => hit.distance.toFixed(5))).size % 2 === 1)) inside++;
       }
-    }
+    });
     expect(inside).toBe(0);
   }, 30_000);
 

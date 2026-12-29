@@ -3,8 +3,9 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import { AnimationMixer, Vector3 } from "three";
-import { createBaseIdle } from "./idle/base";
+import { breathAt, createBaseIdle } from "./idle/base";
 import { Gaze, anglesTowards } from "./idle/gaze";
+import { Springs } from "./idle/springs";
 import type { Garment } from "@/lib/garments";
 import { SLOTS, useOutfit, type Outfit } from "@/store/outfit";
 import { Wardrobe } from "./garments";
@@ -26,7 +27,7 @@ type Props = {
   onDressed: () => void;
 };
 
-/** Owns the rig and the single per-frame update: mixer, then gaze, then (Phase 1) springs. */
+/** Owns the rig and the single per-frame update: mixer, then gaze, then springs. */
 export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
@@ -42,6 +43,7 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
       full: mixer.clipAction(createBaseIdle()),
       still: mixer.clipAction(createBaseIdle({ still: true })),
       gaze: new Gaze(figure.bones),
+      springs: new Springs(figure.bones),
     };
   }, [finish]);
 
@@ -59,6 +61,7 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
       bones: rig.figure.bones,
       body: rig.figure.group,
       setHidden: rig.figure.setHidden,
+      springs: rig.springs,
       onStatus: useOutfit.getState().setStatus,
       prepare: (model) => renderer.compileAsync(model, camera, scene),
     });
@@ -125,6 +128,8 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
     rig.gaze.undo();
     rig.mixer.update(dt);
     if (!reducedMotion) rig.gaze.apply(rig.figure.group, dt);
+    const breath = breathAt((reducedMotion ? rig.still : rig.full).time);
+    rig.springs.update(rig.figure.group, breath, dt, reducedMotion);
   });
 
   return <primitive object={rig.figure.group} />;
