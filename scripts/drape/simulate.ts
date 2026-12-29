@@ -16,6 +16,7 @@ export function createBody(
   padding: (y: number, limb: string) => number = () => 0,
   /** Clothes already on, so the next layer rests on top of them. */
   under: { at: Vector3; out: Vector3 }[] = [],
+  clear?: { at: [number, number, number]; radii: [number, number, number] },
 ): Body {
   const figure = createStandIn();
   const mixer = new AnimationMixer(figure.group);
@@ -75,6 +76,14 @@ export function createBody(
       field[cell] = Math.min(field[cell]!, total[cell]! / weight[cell]! - padding(y, limb));
     }
   }
+  if (clear) {
+    const [[cx, cy, cz], [rx, ry, rz]] = [clear.at, clear.radii];
+    for (let cell = 0; cell < field.length; cell++) {
+      const [i, j, k] = [cell % nx, Math.floor(cell / nx) % ny, Math.floor(cell / nx / ny)];
+      const size = Math.hypot((LOW[0] + i * CELL - cx) / rx, (LOW[1] + j * CELL - cy) / ry, (LOW[2] + k * CELL - cz) / rz);
+      field[cell] = Math.min(field[cell]!, (size - 1) * Math.min(rx, ry, rz));
+    }
+  }
   return {
     distance(x, y, z) {
       const fx = (x - LOW[0]) / CELL;
@@ -103,6 +112,8 @@ export type Fabric = {
   thickness: number;
   /** Grip on the body. */
   friction: number;
+  /** Side seams pressed into a fold of `angle` radians, so legs hang flat, not round. Limits are on the pattern. */
+  pressed?: { below: number; beyond: number; angle: number };
 };
 
 const FLOOR = 0.003;
@@ -120,41 +131,50 @@ export function settle(cloth: Cloth, body: Body, fabric: Fabric, frames: number,
     const [p1, p2] = [cloth.corners[a]!.at, cloth.corners[b]!.at];
     return Math.hypot(p1[0] - p2[0], p1[1] - p2[1]);
   };
-  const edges = new Map<string, { a: number; b: number; length: number; uses: number; tips: { particle: number; la: number; lb: number }[] }>();
+  const edges = new Map<string, { a: number; b: number; length: number; uses: number; at: [number, number]; tips: { particle: number; piece: number; la: number; lb: number }[] }>();
   for (const tri of cloth.triangles) {
     for (let i = 0; i < 3; i++) {
       const [ca, cb, cc] = [tri[i]!, tri[(i + 1) % 3]!, tri[(i + 2) % 3]!];
       const [pa, pb] = [cloth.corners[ca]!.particle, cloth.corners[cb]!.particle];
       const swap = pa > pb;
       const key = swap ? `${pb},${pa}` : `${pa},${pb}`;
-      const edge = edges.get(key) ?? { a: Math.min(pa, pb), b: Math.max(pa, pb), length: 0, uses: 0, tips: [] };
+      const edge = edges.get(key) ?? { a: Math.min(pa, pb), b: Math.max(pa, pb), length: 0, uses: 0, at: cloth.corners[ca]!.at, tips: [] };
       edge.length += flat(ca, cb);
       edge.uses++;
       const [la, lb] = [flat(ca, cc), flat(cb, cc)];
-      edge.tips.push({ particle: cloth.corners[cc]!.particle, la: swap ? lb : la, lb: swap ? la : lb });
+      edge.tips.push({ particle: cloth.corners[cc]!.particle, piece: cloth.corners[cc]!.piece, la: swap ? lb : la, lb: swap ? la : lb });
       edges.set(key, edge);
     }
   }
   const list = [...edges.values()];
-  const A = Int32Array.from(list, (e) => e.a);
-  const B = Int32Array.from(list, (e) => e.b);
-  const rest = Float64Array.from(list, (e) => e.length / e.uses);
-  const average = rest.reduce((a, b) => a + b) / rest.length;
+  const lengths = list.map((e) => e.length / e.uses);
+  const average = lengths.reduce((a, b) => a + b) / lengths.length;
+  const folds: { a: number; b: number; length: number }[] = [];
 
   // A hinge is flat when the line between its tips crosses the line between its ends.
   const hinges: { at: [number, number, number, number]; w: [number, number, number, number] }[] = [];
-  list.forEach(({ a, b, tips }, i) => {
+  list.forEach(({ a, b, at: [x, y], tips }, i) => {
     if (tips.length !== 2 || tips[0]!.particle === tips[1]!.particle) return;
-    const long = rest[i]!;
+    const long = lengths[i]!;
     const spot = ({ la, lb }: { la: number; lb: number }) => {
       const x = (la * la - lb * lb + long * long) / (2 * long);
       return [x, Math.sqrt(Math.max(1e-10, la * la - x * x))] as const;
     };
     const [[x1, y1], [x2, y2]] = [spot(tips[0]!), spot(tips[1]!)];
+    if (fabric.pressed && tips[0]!.piece !== tips[1]!.piece && y < fabric.pressed.below && Math.abs(x) > fabric.pressed.beyond) {
+      // Holding the two tips closer than flat keeps the fold. It sharpens over the first 15 cm.
+      const angle = Math.PI + (fabric.pressed.angle - Math.PI) * Math.min(1, (fabric.pressed.below - y) / 0.15);
+      const apart = Math.sqrt(y1 * y1 + y2 * y2 - 2 * y1 * y2 * Math.cos(angle) + (x1 - x2) ** 2);
+      folds.push({ a: tips[0]!.particle, b: tips[1]!.particle, length: apart });
+      return;
+    }
     const t = y1 / (y1 + y2);
     const u = (x1 + (x2 - x1) * t) / long;
     hinges.push({ at: [a, b, tips[0]!.particle, tips[1]!.particle], w: [u - 1, -u, 1 - t, t] });
   });
+  const A = Int32Array.from([...list, ...folds], (e) => e.a);
+  const B = Int32Array.from([...list, ...folds], (e) => e.b);
+  const rest = Float64Array.from([...lengths, ...folds.map((e) => e.length)]);
   const H = Int32Array.from(hinges.flatMap((q) => q.at));
   const W = Float64Array.from(hinges.flatMap((q) => q.w));
   const bendGive = (0.0096 * average ** 4) / fabric.bend ** 3;
@@ -164,6 +184,7 @@ export function settle(cloth: Cloth, body: Body, fabric: Fabric, frames: number,
   const pairs: number[] = [];
   const near = new Set([
     ...list.map(({ a, b }) => a * n + b),
+    ...folds.map(({ a, b }) => Math.min(a, b) * n + Math.max(a, b)),
     ...hinges.map(({ at: [, , c, d] }) => Math.min(c, d) * n + Math.max(c, d)),
   ]);
   const findPairs = () => {

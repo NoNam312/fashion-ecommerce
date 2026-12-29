@@ -164,13 +164,15 @@ describe("attaching a garment", () => {
     expect(strayTrunk).toBeLessThan(1e-3);
   });
 
-  it("never lets one part of the baggy jeans follow both legs", async () => {
-    const mesh = (await readGlb("/models/test/faded-baggy-jeans.glb")).getObjectByProperty("type", "SkinnedMesh") as SkinnedMesh;
+  it.each([
+    ["faded-baggy-jeans", 0.7],
+  ])("never lets one part of the %s follow both legs", async (slug, crotch) => {
+    const mesh = (await readGlb(`/models/test/${slug}.glb`)).getObjectByProperty("type", "SkinnedMesh") as SkinnedMesh;
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, BufferAttribute>;
     let mixed = 0;
     for (let i = 0; i < position!.count; i++) {
       // Above this is the crotch seam, whose centre line belongs to both legs equally.
-      if (position!.getY(i) > 0.7) continue;
+      if (position!.getY(i) > crotch) continue;
       const pull = { l: 0, r: 0 };
       for (let c = 0; c < 4; c++) {
         const side = mesh.skeleton.bones[skinIndex!.getComponent(i, c)]!.name.at(-1);
@@ -181,9 +183,9 @@ describe("attaching a garment", () => {
     expect(mixed).toBeLessThan(1e-3);
   });
 
-  it("keeps the jeans inside the long sleeve through the whole idle", async () => {
-    const { worn, posed, play } = await wearing("tribal-long-sleeve", "faded-baggy-jeans");
-    const [top, jeans] = worn;
+  it.each(["faded-baggy-jeans"])("keeps the %s inside the long sleeve through the whole idle", async (slug) => {
+    const { worn, posed, play } = await wearing("tribal-long-sleeve", slug);
+    const [top, trousers] = worn;
     const poking: string[] = [];
     play((k) => {
       const shell = new BufferGeometry().setFromPoints(
@@ -191,15 +193,51 @@ describe("attaching a garment", () => {
       );
       shell.setIndex(top!.mesh.geometry.index);
       const cloth = new Mesh(shell, new MeshBasicMaterial({ side: DoubleSide }));
-      for (let i = 0; i < jeans!.mesh.geometry.getAttribute("position").count; i += 5) {
-        const at = posed(jeans!, i);
-        // The top's hem hangs at about 0.82 m. Everything of the jeans above it must be covered.
+      for (let i = 0; i < trousers!.mesh.geometry.getAttribute("position").count; i += 5) {
+        const at = posed(trousers!, i);
+        // The top's hem hangs at about 0.82 m. Everything of the trousers above it must be covered.
         if (at.y < 0.845) continue;
         const outward = new Vector3(at.x, 0, at.z).normalize();
         if (new Raycaster(at, outward, 0, 0.4).intersectObject(cloth).length === 0) poking.push(`${k}: ${at.toArray().map((v) => v.toFixed(2))}`);
       }
     });
     expect(poking).toEqual([]);
+  }, 30_000);
+
+  it("keeps the jeans inside the hoodie, and the hood clear of the helmet, through the whole idle", async () => {
+    const { figure, worn, posed, play } = await wearing("faded-zip-hoodie", "faded-baggy-jeans");
+    const [hoodie, jeans] = worn;
+    const helmets = figure.helmet.group.children as Mesh[];
+    expect(helmets.length).toBeGreaterThan(0);
+    const problems: string[] = [];
+    play((k) => {
+      const points = Array.from({ length: hoodie!.mesh.geometry.getAttribute("position").count }, (_, i) => posed(hoodie!, i));
+      const shell = new BufferGeometry().setFromPoints(points);
+      shell.setIndex(hoodie!.mesh.geometry.index);
+      const cloth = new Mesh(shell, new MeshBasicMaterial({ side: DoubleSide }));
+      const show = (at: Vector3) => `${k}: ${at.toArray().map((v) => v.toFixed(2))}`;
+      for (let i = 0; i < jeans!.mesh.geometry.getAttribute("position").count; i += 5) {
+        const at = posed(jeans!, i);
+        if (at.y < 0.86) continue;
+        const outward = new Vector3(at.x, 0, at.z).normalize();
+        if (new Raycaster(at, outward, 0, 0.4).intersectObject(cloth).length === 0) problems.push(`jeans ${show(at)}`);
+      }
+      for (const helmet of helmets) {
+        const position = helmet.geometry.getAttribute("position");
+        const shape = new BufferGeometry().setFromPoints(
+          Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i).applyMatrix4(helmet.matrixWorld)),
+        );
+        shape.setIndex(helmet.geometry.index);
+        shape.computeBoundingBox();
+        const solid = new Mesh(shape, new MeshBasicMaterial({ side: DoubleSide }));
+        for (const at of points) {
+          if (!shape.boundingBox!.containsPoint(at) || at.y < 1.56) continue;
+          const hits = new Set(new Raycaster(at, new Vector3(0.05, 1, 0.03).normalize()).intersectObject(solid).map((hit) => hit.distance.toFixed(5)));
+          if (hits.size % 2 === 1) problems.push(`hood ${show(at)}`);
+        }
+      }
+    });
+    expect(problems).toEqual([]);
   }, 30_000);
 
   it("keeps the shoes from poking through the jeans", async () => {
@@ -248,6 +286,30 @@ describe("swapping", () => {
     expect(springs.bottom.cover.value).toBeLessThan(0.9);
     await wardrobe.wear("top", undefined);
     expect(springs.bottom.cover.value).toBe(UNCOVERED);
+  });
+
+  it("shows a white undershirt at the neck and hem of a hoodie, and the top's own colours without it", async () => {
+    const { bones, group } = createStandIn();
+    const springs = new Springs(bones);
+    const wardrobe = new Wardrobe({ bones, body: group, springs, setHidden: () => {}, load: readGlb });
+    const item = (slug: string) => TEST_GARMENTS.find((garment) => garment.slug === slug)!;
+    await wardrobe.wear("top", item("tribal-long-sleeve"));
+    expect(springs.top.tuck.value.toArray()).toEqual([0, 0.015, 0]);
+    const topHem = springs.bottom.cover.value;
+    await wardrobe.wear("outer", item("faded-zip-hoodie"));
+    const { x: neck, y: from, z: white } = springs.top.tuck.value;
+    expect(neck).toBeGreaterThan(0);
+    expect(white).toBe(1);
+    // The top has to be the longer one, or no white would show below the band.
+    expect(from - topHem).toBeGreaterThan(0.03);
+    // The undershirt hangs from a ring the size of the hips.
+    const { z: halfWidth, w: halfDepth } = springs.top.grip.value;
+    expect(halfWidth).toBeGreaterThan(0.15);
+    expect(halfDepth).toBeGreaterThan(0.13);
+    expect(springs.outer.tuck.value.x).toBe(0);
+    await wardrobe.wear("outer", undefined);
+    expect(springs.top.tuck.value.z).toBe(0);
+    expect(springs.top.tuck.value.x).toBe(0);
   });
 
   it("keeps the old garment on until the new one is ready", async () => {

@@ -187,6 +187,8 @@ function faceOutward(position: number[], normal: number[], index: number[]) {
 }
 
 const HEM = 0.0028;
+/** The lining is one plain colour, so its patch on the sheet is this much smaller than the real piece. */
+export const LINING_SCALE = 0.2;
 
 /** The model itself: rest pose, bone weights, texture coordinates and a turned edge on every opening. */
 export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], boneOrder: readonly string[]): BufferGeometry {
@@ -214,7 +216,7 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
   weights = weights.map((own, i) => fourLargest(own, (bone) => !design.keepOut?.(bone, [...on[i]!], standing[i]!)));
 
   const out = { position: [] as number[], normal: [] as number[], uv: [] as number[], skinIndex: [] as number[], skinWeight: [] as number[] };
-  const place = (own: Weights, piece: number, spot: Point, at: Vector3, normal: Vector3) => {
+  const place = (own: Weights, piece: number, spot: Point, at: Vector3, normal: Vector3, swatch?: Point) => {
     const matrix = blendMatrix(own);
     out.position.push(...at.clone().applyMatrix4(matrix.clone().invert()).toArray());
     // Normals go through the inverse of the inverse, transposed.
@@ -222,7 +224,7 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
     const { x, y, z } = normal;
     const rest = new Vector3(e[0]! * x + e[1]! * y + e[2]! * z, e[4]! * x + e[5]! * y + e[6]! * z, e[8]! * x + e[9]! * y + e[10]! * z);
     out.normal.push(...rest.normalize().toArray());
-    const [ox, oy] = design.sheet.at[design.pieces[piece]!.name]!;
+    const [ox, oy] = swatch ?? design.sheet.at[design.pieces[piece]!.name]!;
     out.uv.push((spot[0] + ox) / design.sheet.width, 1 - (spot[1] + oy) / design.sheet.height);
     const list = Object.entries(own);
     for (let k = 0; k < 4; k++) {
@@ -335,6 +337,79 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
       if (last) for (let k = 0; k + 1 < row.length; k++) index.push(last[k]!, row[k]!, last[k + 1]!, last[k + 1]!, row[k]!, row[k + 1]!);
       last = row;
     });
+  }
+  for (const { piece: name, at, radius, height, lift = 0 } of design.studs ?? []) {
+    const piece = design.pieces.findIndex((p) => p.name === name);
+    const { at: base, normal, own } = onCloth(piece, at);
+    const across = onCloth(piece, [at[0] + 0.004, at[1]]).at.sub(onCloth(piece, [at[0] - 0.004, at[1]]).at);
+    across.addScaledVector(normal, -across.dot(normal)).normalize();
+    const along = normal.clone().cross(across);
+    const point = (turn: number, reach: number, up: number, lean: number) => {
+      const out2 = across.clone().multiplyScalar(Math.cos(turn)).addScaledVector(along, Math.sin(turn));
+      return place(
+        own,
+        piece,
+        [at[0] + Math.cos(turn) * radius * reach, at[1] + Math.sin(turn) * radius * reach],
+        base.clone().addScaledVector(out2, radius * reach).addScaledVector(normal, lift + height * up),
+        normal.clone().addScaledVector(out2, lean),
+      );
+    };
+    const sides = 10;
+    const rows = [[1, -0.4, 2], [0.72, 0.8, 0.8]].map(([reach, up, lean]) =>
+      Array.from({ length: sides }, (_, i) => point((i / sides) * Math.PI * 2, reach!, up!, lean!)),
+    );
+    const top = point(0, 0, 1, 0);
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      const [outer, inner] = rows as [number[], number[]];
+      index.push(outer[i]!, outer[j]!, inner[i]!, inner[i]!, outer[j]!, inner[j]!, inner[i]!, inner[j]!, top);
+    }
+  }
+  if (design.lining) {
+    const { pieces, swatch } = design.lining;
+    const lined = cloth.triangles.filter(([a]) => pieces.includes(design.pieces[cloth.corners[a]!.piece]!.name));
+    const inside = new Map<number, number>();
+    const inner = (corner: number) => {
+      if (!inside.has(corner)) {
+        const { particle, piece, at } = cloth.corners[corner]!;
+        const n = normals[particle]!;
+        const spot: Point = [Math.abs(at[0]) * LINING_SCALE, at[1] * LINING_SCALE];
+        inside.set(corner, place(weights[particle]!, piece, spot, standing[particle]!.clone().addScaledVector(n, -0.0022), n.clone().negate(), swatch));
+      }
+      return inside.get(corner)!;
+    };
+    for (const [a, b, c] of lined) index.push(inner(a), inner(c), inner(b));
+  }
+  if (design.label) {
+    const { piece: name, at: [x, y], width, height, swatch } = design.label;
+    const piece = design.pieces.findIndex((p) => p.name === name);
+    const [a, b, c, d] = ([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([u, v]) => {
+      const { at, normal, own } = onCloth(piece, [x + (u - 0.5) * width, y - v * height]);
+      return place(own, piece, [u * width, (1 - v) * height], at.addScaledVector(normal, -0.004), normal.negate(), swatch);
+    }) as [number, number, number, number];
+    index.push(a, b, c, c, b, d);
+  }
+  for (const { piece: name, at: from, width, length } of design.pulls ?? []) {
+    const piece = design.pieces.findIndex((p) => p.name === name);
+    const { at, normal, own } = onCloth(piece, from);
+    const side = new Vector3(0, 1, 0).cross(normal).normalize();
+    // Narrow at the slider, wider at the tip, and thick enough to catch the light.
+    const rows = [[0, 0.55], [0.7, 1], [1, 0.8]].map(([down, wide]) =>
+      [[-1, 0.0035], [-0.7, 0.0055], [0.7, 0.0055], [1, 0.0035]].map(([s, up]) =>
+        place(
+          own,
+          piece,
+          [from[0] + 0.0015 + s! * 0.0012, from[1] + 0.004],
+          at.clone().addScaledVector(side, s! * wide! * width * 0.5).addScaledVector(normal, up!).add(new Vector3(0, -down! * length, 0)),
+          normal.clone().addScaledVector(side, s! * 0.8),
+        ),
+      ),
+    );
+    for (let r = 0; r + 1 < rows.length; r++)
+      for (let k = 0; k < 3; k++) {
+        const [p, q] = [rows[r]!, rows[r + 1]!];
+        index.push(p[k]!, q[k]!, p[k + 1]!, p[k + 1]!, q[k]!, q[k + 1]!);
+      }
   }
   faceOutward(out.position, out.normal, index);
 

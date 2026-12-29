@@ -1,4 +1,4 @@
-import { Group, Material, Mesh, Skeleton, SkinnedMesh, Texture, type Bone, type Object3D } from "three";
+import { Group, Material, Mesh, Skeleton, SkinnedMesh, Texture, Vector4, type Bone, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Garment } from "@/lib/garments";
 import type { Slot, SlotStatus } from "@/store/outfit";
@@ -7,6 +7,10 @@ import type { Region } from "./skeleton";
 
 /** How many loaded garments to keep, so going back to a recent one is instant. */
 const KEEP = 8;
+
+/** How far up inside the outer hem a top is still drawn, and how much narrower an undershirt is, in metres. */
+const TUCKED = 0.015;
+const INSIDE = new Vector4(0, 0, 0.005, 0.005);
 
 export type LoadModel = (url: string) => Promise<Object3D>;
 
@@ -126,8 +130,15 @@ export class Wardrobe {
       this.worn.delete(slot);
     }
     if (this.options.springs) {
-      const over = this.worn.get("top")?.model.userData.hem as number | undefined;
-      this.options.springs.bottom.cover.value = over ?? UNCOVERED;
+      const { top, bottom } = this.options.springs;
+      const outer = this.worn.get("outer");
+      const hems = [this.worn.get("top"), outer].flatMap((item) => (item ? [item.model.userData.hem as number] : []));
+      bottom.cover.value = Math.min(UNCOVERED, ...hems);
+      // Under a closed outer layer only the top's collar shows, and whatever hangs out below.
+      const { hem = 0, ring } = (outer?.model.userData ?? {}) as { hem?: number; ring?: Vector4 };
+      const white = Boolean(outer?.garment.whiteUndershirt);
+      top.tuck.value.set(outer?.garment.closed ?? 0, hem + TUCKED, white ? 1 : 0);
+      if (ring) top.grip.value.copy(ring).sub(INSIDE);
     }
     this.options.setHidden(new Set([...this.worn.values()].flatMap(({ garment }) => garment.hides)));
     this.trim();
@@ -145,8 +156,9 @@ export class Wardrobe {
     const model = load(garment.modelUrl).then(async (scene) => {
       const attached = attachToSkeleton(scene, bones);
       if (springs) {
-        const sway = garment.slot === "bottom" ? springs.bottom : springs.top;
-        attached.userData.hem = Math.min(...attached.children.map((mesh) => loosen(mesh as SkinnedMesh, garment.slot, sway)));
+        const sway = garment.slot === "bottom" ? springs.bottom : garment.slot === "outer" ? springs.outer : springs.top;
+        const edges = attached.children.map((mesh) => loosen(mesh as SkinnedMesh, garment.slot, sway));
+        Object.assign(attached.userData, edges.reduce((a, b) => (b.hem < a.hem ? b : a)));
       }
       await prepare?.(attached);
       return attached;

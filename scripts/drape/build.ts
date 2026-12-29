@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Group, MeshStandardMateria
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { BONE_NAMES, createBones } from "../../src/fitroom/skeleton.ts";
 import { bakeMaps, buildModel, type Maps } from "./bake.ts";
-import { baggyJeans, longSleeve, type Design } from "./garments.ts";
+import { baggyJeans, longSleeve, zipHoodie, type Design } from "./garments.ts";
 import { refine, sew, type Cloth } from "./pattern.ts";
 import { createBody, settle } from "./simulate.ts";
 
@@ -27,7 +27,7 @@ async function load(slug: string): Promise<Draped> {
 }
 
 function drapeDesign(design: Design, body: ReturnType<typeof createBody>): Draped {
-  const low = sew(design.pieces, design.seams, GRAIN);
+  const low = sew(design.pieces, design.seams, design.grain ?? GRAIN);
   const settled = settle(low, body, design.fabric, 160);
   const fine = refine(low, settled);
   return { low, positions: settle(fine, body, design.fabric, 50) };
@@ -39,7 +39,7 @@ async function paint(design: Design, maps: Maps): Promise<Record<string, Buffer>
     const page = await browser.newPage();
     page.on("pageerror", (error) => console.error(error));
     const { width, height, folds, wear } = maps;
-    const job = { slug: design.slug, sheet: design.sheet, edges: design.pieces.map(({ name, edges }) => ({ name, edges })), width, height };
+    const job = { slug: design.slug, sheet: design.sheet, edges: design.pieces.map(({ name, edges }) => ({ name, edges })), marks: design.marks, studs: design.studs, lining: design.lining, label: design.label, width, height };
     const files: Record<string, [string, string | Buffer]> = {
       "/": ["text/html", "<!doctype html><title>paint</title>"],
       "/paint.js": ["text/javascript", await readFile("scripts/drape/paint.js")],
@@ -63,7 +63,7 @@ async function paint(design: Design, maps: Maps): Promise<Record<string, Buffer>
 }
 
 /** Adds the painted images to a GLB. GLTFExporter can only do this in a browser. */
-function addTextures(glb: Buffer, images: Record<string, Buffer>): Buffer {
+function addTextures(glb: Buffer, images: Record<string, Buffer>, metal: boolean): Buffer {
   const jsonLength = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + jsonLength).toString());
   const parts = [glb.subarray(28 + jsonLength, 28 + jsonLength + json.buffers[0].byteLength)];
@@ -89,7 +89,7 @@ function addTextures(glb: Buffer, images: Record<string, Buffer>): Buffer {
   json.materials[0] = {
     name: "cloth",
     doubleSided: true,
-    pbrMetallicRoughness: { baseColorTexture: add("colour"), metallicRoughnessTexture: surface, metallicFactor: 0, roughnessFactor: 1 },
+    pbrMetallicRoughness: { baseColorTexture: add("colour"), metallicRoughnessTexture: surface, metallicFactor: metal ? 1 : 0, roughnessFactor: 1 },
     normalTexture: add("normal"),
     occlusionTexture: surface,
     // Short fibres catching the light. This also makes three.js use its physical material.
@@ -126,8 +126,8 @@ const painted = !process.argv.includes("--plain");
 await mkdir(OUT, { recursive: true });
 await mkdir(CACHE, { recursive: true });
 
-// The jeans come first: the top is draped over them.
-for (const design of [baggyJeans(), longSleeve()]) {
+// From the skin out: each is draped over the ones before it.
+for (const design of [baggyJeans(), longSleeve(), zipHoodie()]) {
   const { slug } = design;
   if (only.length > 0 && !only.includes(slug)) continue;
   const under: { at: Vector3; out: Vector3 }[] = [];
@@ -146,7 +146,7 @@ for (const design of [baggyJeans(), longSleeve()]) {
       }
     }
   }
-  const body = createBody(design.padding, under);
+  const body = createBody(design.padding, under, design.clear);
   const { low, positions } = redress ? await load(slug) : drapeDesign(design, body);
   if (!redress) await writeFile(`${CACHE}/${slug}.json`, JSON.stringify({ low, positions: positions.map((v) => v.toArray()) }));
 
@@ -166,7 +166,7 @@ for (const design of [baggyJeans(), longSleeve()]) {
   scene.updateMatrixWorld(true);
   mesh.bind(new Skeleton(boneOrder.map((name) => bones.get(name)!)));
   const plain = (await new GLTFExporter().parseAsync(scene, { binary: true })) as ArrayBuffer;
-  const glb = painted ? addTextures(Buffer.from(plain), images) : Buffer.from(plain);
+  const glb = painted ? addTextures(Buffer.from(plain), images, Boolean(design.studs || design.metal)) : Buffer.from(plain);
   await writeFile(`${OUT}/${slug}.glb`, glb);
   for (const [name, image] of Object.entries(images)) await writeFile(`${CACHE}/${slug}-${name}.webp`, image);
   const sizes = Object.entries(images).map(([name, image]) => `${name} ${Math.round(image.length / 1024)}`);

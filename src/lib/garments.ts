@@ -8,11 +8,18 @@ export type Garment = {
   modelUrl: string;
   /** Body parts to hide while this is worn, so skin never pokes through. */
   hides: readonly Region[];
+  /**
+   * Outer layers that are closed at the front: how far from the neck a top underneath still shows, in metres.
+   * The rest of the top is not drawn down to the outer hem, so it can never poke through.
+   */
+  closed?: number;
+  /** Hoodies: whatever peeks out from underneath is drawn as a plain white tee. */
+  whiteUndershirt?: boolean;
 };
 
 /**
  * Garments for checking the swap. Not products: the page only offers them in development and in browser tests.
- * The tee and shorts are plain shapes (`pnpm models:test`). The long sleeve and jeans follow real listings
+ * The tee and shorts are plain shapes (`pnpm models:test`). The rest follow real listings
  * (`pnpm models:drape`) but still need a sample to check against. Remove once real garments exist (Phase 0, Part 7).
  */
 export const TEST_GARMENTS: readonly Garment[] = [
@@ -29,6 +36,16 @@ export const TEST_GARMENTS: readonly Garment[] = [
     slot: "top",
     modelUrl: "/models/test/tribal-long-sleeve.glb",
     hides: ["torso", "upper_arms", "forearms"],
+  },
+  {
+    slug: "faded-zip-hoodie",
+    name: "Faded zip hoodie",
+    slot: "outer",
+    modelUrl: "/models/test/faded-zip-hoodie.glb",
+    // The neck is open, so the chest stays unless a top hides it.
+    hides: ["upper_arms", "forearms"],
+    closed: 0.1,
+    whiteUndershirt: true,
   },
   {
     slug: "faded-baggy-jeans",

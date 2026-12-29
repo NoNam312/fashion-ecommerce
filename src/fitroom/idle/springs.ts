@@ -4,6 +4,7 @@ import {
   Matrix4,
   MeshDepthMaterial,
   Vector3,
+  Vector4,
   type Bone,
   type Material,
   type Object3D,
@@ -111,6 +112,10 @@ export type Sway = {
   breath: { value: { x: number; y: number; z: number; w: number } };
   /** Rest height of the hem hanging over this garment, which shades the cloth just below it. */
   cover: { value: number };
+  /** Hides what a closed outer layer covers. x: how far from the neck still shows (0 shows all), y: the height below which the top shows again, z: 1 draws it as a plain white undershirt. */
+  tuck: { value: Vector3 };
+  /** The ring an undershirt hangs from, just inside the outer hem. x and y: its middle, z and w: half its width and depth. */
+  grip: { value: Vector4 };
 };
 
 /** Higher than any garment: nothing hangs over it. */
@@ -118,6 +123,8 @@ export const UNCOVERED = 10;
 
 export class Springs {
   readonly top: Sway;
+  /** Moves exactly as the top does, so the two layers never cross. */
+  readonly outer: Sway;
   readonly bottom: Sway;
   private hem: Trail;
   private limbs: Trail[];
@@ -132,8 +139,9 @@ export class Springs {
     const [armL, armR, legL, legR] = [sleeve("l"), sleeve("r"), leg("l"), leg("r")];
     this.limbs = [armL, armR, legL, legR];
     const breath = { value: { x: 0, y: 0, z: 0, w: 0 } };
-    this.top = { trail: { value: [this.hem.lag, armL.lag, armR.lag] }, breath, cover: { value: UNCOVERED } };
-    this.bottom = { trail: { value: [new Vector3(), legL.lag, legR.lag] }, breath, cover: { value: UNCOVERED } };
+    this.top = { trail: { value: [this.hem.lag, armL.lag, armR.lag] }, breath, cover: { value: UNCOVERED }, tuck: { value: new Vector3() }, grip: { value: new Vector4() } };
+    this.outer = { ...this.top, tuck: { value: new Vector3() } };
+    this.bottom = { trail: { value: [new Vector3(), legL.lag, legR.lag] }, breath, cover: { value: UNCOVERED }, tuck: { value: new Vector3() }, grip: { value: new Vector4() } };
   }
 
   /**
@@ -203,20 +211,49 @@ function looseness(mesh: SkinnedMesh, slot: string) {
     // A cuff grips the wrist, so the sleeve swings most just above it.
     loose[i * 4 + (left ? 1 : 2)] = arms[i]! * smooth(0.1, 0.6, along) * (1 - 0.65 * smooth(0.8, 1, along));
   }
-  return { loose: new BufferAttribute(loose, 4), hem: bottom };
+  // Where the hem sits, for anything that hangs out from under it.
+  const [low, high] = [new Vector3(Infinity, 0, Infinity), new Vector3(-Infinity, 0, -Infinity)];
+  for (let i = 0; i < position!.count; i++) {
+    at.fromBufferAttribute(position!, i);
+    if (arms[i]! >= 0.05 || at.y > bottom + 0.03) continue;
+    low.min(at);
+    high.max(at);
+  }
+  const ring = new Vector4((low.x + high.x) / 2, (low.z + high.z) / 2, (high.x - low.x) / 2, (high.z - low.z) / 2);
+  return { loose: new BufferAttribute(loose, 4), hem: bottom, ring };
 }
 
 const DECLARE = /* glsl */ `
 attribute vec4 loose;
 uniform vec3 swayTrail[3];
 uniform vec4 swayBreath;
-varying float vRestHeight;
+uniform vec3 swayTuck;
+uniform vec4 swayGrip;
+varying vec3 vRest;
+varying float vTrunk;
+`;
+
+/** Below the outer hem an undershirt hangs straight down from the band, however wide the real top is cut. */
+const HANG = /* glsl */ `
+#include <begin_vertex>
+// Some tops sit higher on the shoulders than the hoodie does, so lower them around the collar.
+transformed.y -= swayTuck.z * 0.02 * smoothstep(0.055, 0.085, length(position.xz)) * smoothstep(1.35, 1.42, position.y);
+if (swayTuck.z > 0.0 && loose.x > 0.5 && position.y < swayTuck.y + 0.03) {
+  vec2 at = (transformed.xz - swayGrip.xy) / swayGrip.zw;
+  at /= max(length(at), 0.001);
+  // Tees are shorter than most tops. It widens over the hips at the sides, and the inside of its turned edge stays inside.
+  float down = 0.65 * max(0.0, swayTuck.y - position.y);
+  transformed.y = max(position.y, swayTuck.y - down);
+  float wide = 0.24 * down * abs(at.x) - (dot(normal.xz, at) < 0.0 ? 0.004 : 0.0);
+  transformed.xz = swayGrip.xy + (swayGrip.zw + wide) * at;
+}
 `;
 
 /** Keep in step with `swayed` below, which the tests use. */
 const MOVE = /* glsl */ `
 #include <skinning_vertex>
-vRestHeight = position.y;
+vRest = position;
+vTrunk = loose.x;
 {
   vec2 out2 = transformed.xz - swayBreath.zw;
   vec2 dir = out2 / max(length(out2), 0.001);
@@ -230,10 +267,22 @@ vRestHeight = position.y;
 const SHADE = /* glsl */ `
 #include <aomap_fragment>
 {
-  float under = mix(1.0, 0.3, pow(smoothstep(swayCover - 0.085, swayCover + 0.01, vRestHeight), 1.4));
+  float under = mix(1.0, 0.3, pow(smoothstep(swayCover - 0.085, swayCover + 0.01, vRest.y), 1.4));
   reflectedLight.directDiffuse *= under;
   reflectedLight.indirectDiffuse *= under;
 }
+`;
+
+/** The neck is where the collar of anything worn underneath shows. */
+const TUCK = /* glsl */ `
+#include <clipping_planes_fragment>
+if (swayTuck.x > 0.0 && (vRest.y > swayTuck.y || vTrunk < 0.5) && distance(vRest, vec3(0.0, 1.5, 0.01)) > swayTuck.x) discard;
+`;
+
+/** Under a hoodie, the collar and hem that peek out belong to a white tee. */
+const WHITEN = /* glsl */ `
+#include <map_fragment>
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82), swayTuck.z);
 `;
 
 /** The same movement as the shader, for checking on the processor. `point` is already skinned. */
@@ -250,19 +299,22 @@ export function swayed(point: Vector3, loose: BufferAttribute, i: number, { trai
   return point;
 }
 
-/** Lets a garment that is already on the avatar's skeleton move with the springs. Returns the height of its hem. */
-export function loosen(mesh: SkinnedMesh, slot: string, sway: Sway): number {
-  const { loose, hem } = looseness(mesh, slot);
+/** Lets a garment that is already on the avatar's skeleton move with the springs. Returns the height of its hem and the ring it makes. */
+export function loosen(mesh: SkinnedMesh, slot: string, sway: Sway): { hem: number; ring: Vector4 } {
+  const { loose, hem, ring } = looseness(mesh, slot);
   mesh.geometry.setAttribute("loose", loose);
   const patch = (material: Material) => {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.swayTrail = sway.trail;
       shader.uniforms.swayBreath = sway.breath;
-      shader.vertexShader = DECLARE + shader.vertexShader.replace("#include <skinning_vertex>", MOVE);
-      if (!shader.fragmentShader.includes("#include <aomap_fragment>")) return;
+      shader.vertexShader = DECLARE + shader.vertexShader.replace("#include <begin_vertex>", HANG).replace("#include <skinning_vertex>", MOVE);
       shader.uniforms.swayCover = sway.cover;
+      shader.uniforms.swayTuck = sway.tuck;
+      shader.uniforms.swayGrip = sway.grip;
+      // The depth material has no shading to darken, so there only the tuck applies.
       shader.fragmentShader =
-        "uniform float swayCover;\nvarying float vRestHeight;\n" + shader.fragmentShader.replace("#include <aomap_fragment>", SHADE);
+        "uniform float swayCover;\nuniform vec3 swayTuck;\nvarying vec3 vRest;\nvarying float vTrunk;\n" +
+        shader.fragmentShader.replace("#include <clipping_planes_fragment>", TUCK).replace("#include <map_fragment>", WHITEN).replace("#include <aomap_fragment>", SHADE);
     };
     material.customProgramCacheKey = () => "sway";
   };
@@ -270,5 +322,5 @@ export function loosen(mesh: SkinnedMesh, slot: string, sway: Sway): number {
   // Shadows use their own material, which has to move the same way.
   mesh.customDepthMaterial = new MeshDepthMaterial();
   patch(mesh.customDepthMaterial);
-  return hem;
+  return { hem, ring };
 }

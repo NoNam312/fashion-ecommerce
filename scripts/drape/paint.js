@@ -124,9 +124,8 @@ function jeansRelief(ctx, job, scale) {
   );
 }
 
-function jeansFade(ctx, job, scale) {
-  // Drawn as brightness only; the denim itself is added per pixel.
-  const next = random(41);
+/** Pale areas are drawn as brightness only; the denim itself is added per pixel. */
+function fadeBrushes(ctx, next) {
   const glow = (x, y, rx, ry, turn, strength) => {
     ctx.save();
     ctx.translate(x, y);
@@ -140,6 +139,22 @@ function jeansFade(ctx, job, scale) {
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   };
+  // Rubbed edges on thick seams and the hem.
+  const worn = (points, strength, width) => {
+    for (let i = 1; i < points.length; i++) {
+      const steps = Math.max(1, Math.round(Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]) / 0.004));
+      for (let s = 0; s < steps; s++) {
+        const at = (t) => [mix(points[i - 1][0], points[i][0], t), mix(points[i - 1][1], points[i][1], t)];
+        line(ctx, [at(s / steps), at((s + 0.8) / steps)], `rgba(255,255,255,${strength * next()})`, width * (0.6 + next() * 0.7));
+      }
+    }
+  };
+  return { glow, worn };
+}
+
+function jeansFade(ctx, job, scale) {
+  const next = random(41);
+  const { glow, worn } = fadeBrushes(ctx, next);
   eachJeanPiece(job, (name, edges, side, front) =>
     onPiece(ctx, job, scale, name, () => {
       ctx.save();
@@ -176,16 +191,6 @@ function jeansFade(ctx, job, scale) {
         }
       }
       ctx.restore();
-      // Rubbed edges on thick seams and the hem.
-      const worn = (points, strength, width) => {
-        for (let i = 1; i < points.length; i++) {
-          const steps = Math.max(1, Math.round(Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]) / 0.004));
-          for (let s = 0; s < steps; s++) {
-            const at = (t) => [mix(points[i - 1][0], points[i][0], t), mix(points[i - 1][1], points[i][1], t)];
-            line(ctx, [at(s / steps), at((s + 0.8) / steps)], `rgba(255,255,255,${strength * next()})`, width * (0.6 + next() * 0.7));
-          }
-        }
-      };
       worn(inset(edges.outer, side * 0.012), 0.2, 0.0022);
       worn(inset(edges.inner, side * 0.012), 0.2, 0.0022);
       worn(inset(edges.centre, side * 0.012), 0.2, 0.0022);
@@ -245,6 +250,35 @@ function jeansThread(ctx, job, scale) {
     }),
   );
 }
+
+/** Nickel rivets and the button: a pale dome, a dark ring round the foot, and a dimple in the middle. */
+function paintStuds(ctx, job, scale) {
+  for (const { piece, at, radius } of job.studs) {
+    onPiece(ctx, job, scale, piece, () => {
+      ctx.translate(at[0], at[1]);
+      const disc = (r, colour) => {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = colour;
+        ctx.fill();
+      };
+      disc(radius * 1.25, "rgba(16,18,26,.75)");
+      disc(radius * 1.02, "#b9bcc0");
+      disc(radius * 0.76, "#d4d6d8");
+      if (radius > 0.007) {
+        disc(radius * 0.5, "#8d9095");
+        disc(radius * 0.3, "#1c1e24");
+      } else {
+        disc(radius * 0.24, "#a5a8ad");
+      }
+    });
+  }
+}
+
+/** Each pair of denim trousers: its painters, its dark, middle and pale dye, how streaky the yarn is, and how speckled. */
+const DENIM = {
+  "faded-baggy-jeans": { relief: jeansRelief, fade: jeansFade, thread: jeansThread, tones: [[48, 49, 54], [112, 107, 102], [208, 203, 196]], streak: 1, speck: 1 },
+};
 
 // ---------------------------------------------------------------- long sleeve
 
@@ -414,6 +448,203 @@ function shirtThread(ctx, job, scale) {
   }
 }
 
+// ---------------------------------------------------------------- zip hoodie
+
+const FLEECE = {
+  "faded-zip-hoodie": { dark: [84, 68, 114], mid: [113, 91, 139], pale: [186, 141, 167], zip: [40, 33, 46] },
+};
+
+function hoodieRelief(ctx, job, scale) {
+  const { marks } = job;
+  for (const { name, edges } of job.edges) {
+    const side = name.endsWith("R") ? -1 : 1;
+    onPiece(ctx, job, scale, name, () => {
+      if (name.startsWith("band")) {
+        // Fine ribbing, hardly there in the photo.
+        for (let x = -0.32; x < 0.32; x += 0.0034) line(ctx, [[x, -0.06], [x, -0.003]], "#a2a2a2", 0.0016);
+        line(ctx, edges.top, "#343434", 0.0026);
+        line(ctx, edges.bottom, "#9a9a9a", 0.006);
+      }
+      if (name.startsWith("sleeve")) {
+        const wrist = edges.cuff[0][1];
+        for (let x = -0.18; x < 0.18; x += 0.0034) line(ctx, [[x, wrist], [x, wrist + 0.059]], "#a2a2a2", 0.0016);
+        line(ctx, [[-0.2, wrist + 0.061], [0.2, wrist + 0.061]], "#343434", 0.0026);
+        line(ctx, [[-0.2, wrist + 0.067], [0.2, wrist + 0.067]], "#9c9c9c", 0.008);
+      }
+      for (const [edge, points] of Object.entries(edges)) {
+        if (/^(top|bottom|cuff|zip|face)$/.test(edge) || edge === "hem") continue;
+        line(ctx, points, "#3e3e3e", 0.0026);
+        line(ctx, name === "back" || name.startsWith("sleeve") ? inset(points, 0.005) : inset(points, side * 0.005), "#969696", 0.007);
+      }
+      if (edges.hem) line(ctx, inset(edges.hem, (name === "frontR" ? -1 : 1) * 0.005), "#9c9c9c", 0.009);
+      ctx.scale(side, 1);
+      if (name.startsWith("hood")) {
+        line(ctx, [[0.0225, 0], [0.0225, 0.38]], "#484848", 0.002);
+        ctx.fillStyle = "#969696";
+        ctx.fillRect(0, 0, 0.0215, 0.38);
+      }
+      if (edges.zip) {
+        const [low, high] = [Math.min(...edges.zip.map((p) => p[1])), Math.max(...edges.zip.map((p) => p[1]))];
+        if (name.startsWith("front")) {
+          trace(ctx, [...marks.pocket, [0.012, marks.pocket.at(-1)[1]]]);
+          ctx.fillStyle = "#949494";
+          ctx.fill();
+          line(ctx, marks.pocket, "#363636", 0.0026);
+          line(ctx, inset(marks.opening, -0.006), "#a2a2a2", 0.009);
+        }
+        line(ctx, [[0.0145, low], [0.0145, high]], "#424242", 0.002);
+        ctx.fillStyle = "#505050";
+        ctx.fillRect(0, low, 0.003, high - low);
+        // Zip teeth, mostly hidden between the welts.
+        for (let at = low; at < high; at += 0.0024) line(ctx, [[0, at], [0.0032, at]], "#a8a8a8", 0.0012);
+      }
+    });
+  }
+}
+
+/** Where the sun has taken the dye. Placed by eye from the photo; the back is ours, as the listing never shows it. */
+function hoodieFade(ctx, job, scale) {
+  const { glow, worn } = fadeBrushes(ctx, random(29));
+  const { marks } = job;
+  const [, low] = marks.pocket.at(-1);
+  const spots = {
+    frontL: [[0.08, low + 0.13, 0.1, 0.16, 0.2, 0.85], [0.07, low + 0.26, 0.1, 0.05, 0, 0.4], [0.2, 1.36, 0.1, 0.09, 0.5, 0.62], [0.27, 1.27, 0.07, 0.12, 0, 0.3]],
+    frontR: [[-0.08, low + 0.14, 0.1, 0.17, 0.1, 0.95], [-0.09, low + 0.27, 0.12, 0.05, 0, 0.36], [-0.2, 1.42, 0.12, 0.05, 0.3, 0.34], [-0.12, 1.3, 0.14, 0.12, 0, 0.3]],
+    back: [[0.14, 1.36, 0.17, 0.1, 0.3, 0.42], [-0.17, 1.16, 0.12, 0.19, 0.2, 0.3], [0.12, 0.93, 0.19, 0.1, -0.1, 0.46], [-0.2, 0.9, 0.1, 0.08, 0, 0.3]],
+    sleeveL: [[0.1, -0.43, 0.13, 0.13, 0.1, 0.6], [-0.14, -0.3, 0.1, 0.16, 0, 0.3], [0.02, -0.06, 0.14, 0.05, 0, 0.26]],
+    sleeveR: [[0.09, -0.41, 0.14, 0.13, -0.1, 0.72], [-0.12, -0.46, 0.11, 0.1, 0, 0.36], [0.0, -0.05, 0.16, 0.05, 0, 0.32]],
+    hoodL: [[0.07, 0.2, 0.09, 0.2, 0, 0.5], [0.2, 0.3, 0.1, 0.08, 0, 0.3]],
+    hoodR: [[-0.07, 0.17, 0.1, 0.2, 0, 0.6], [-0.19, 0.31, 0.1, 0.08, 0, 0.24]],
+    bandL: [[0.08, -0.03, 0.12, 0.05, 0, 0.26]],
+    bandR: [[-0.07, -0.03, 0.11, 0.05, 0, 0.4]],
+    bandB: [[0.1, -0.03, 0.14, 0.05, 0, 0.24]],
+  };
+  for (const { name, edges } of job.edges) {
+    const side = name.endsWith("R") ? -1 : 1;
+    onPiece(ctx, job, scale, name, () => {
+      for (const spot of spots[name] ?? []) glow(...spot);
+      // Thick seams and folded edges rub pale.
+      for (const [edge, points] of Object.entries(edges)) {
+        if (edge === "zip" || edge === "top") continue;
+        worn(name === "back" || name === "bandB" || name.startsWith("sleeve") ? inset(points, 0.004) : inset(points, side * 0.004), 0.34, 0.0026);
+      }
+      if (name.startsWith("sleeve")) {
+        const wrist = edges.cuff[0][1];
+        worn([[-0.17, wrist + 0.066], [0.17, wrist + 0.066]], 0.5, 0.0032);
+      }
+      ctx.scale(side, 1);
+      if (edges.zip) {
+        const at = edges.zip.map((p) => p[1]);
+        worn([[0.0066, Math.min(...at)], [0.0066, Math.max(...at)]], 0.42, 0.0034);
+      }
+      if (name.startsWith("front")) {
+        worn(marks.pocket, 0.7, 0.0032);
+        worn(inset(marks.opening, -0.011), 0.4, 0.002);
+      }
+      if (name.startsWith("hood")) {
+        worn([[0.001, 0], [0.001, 0.37]], 0.7, 0.004);
+        worn([[0.0225, 0], [0.0225, 0.37]], 0.45, 0.0026);
+      }
+    });
+  }
+}
+
+/** Where the photo is darker than the dye alone: down one sleeve, over the shoulders and across the belly. */
+function hoodieDusk(ctx, job, scale) {
+  const dusk = {
+    sleeveL: [[0.05, -0.12, 0.1, 0.13, 0.6], [0.02, -0.32, 0.06, 0.16, 0.6]],
+    sleeveR: [[-0.04, -0.12, 0.13, 0.1, 0.35]],
+    frontL: [[0.2, 1.08, 0.13, 0.12, 0.3], [0.25, 1.44, 0.1, 0.04, 0.3]],
+    frontR: [[-0.2, 1.08, 0.13, 0.14, 0.3], [-0.25, 1.44, 0.1, 0.04, 0.35]],
+  };
+  ctx.globalCompositeOperation = "multiply";
+  for (const [name, spots] of Object.entries(dusk)) {
+    onPiece(ctx, job, scale, name, () => {
+      for (const [x, y, wide, tall, depth] of spots) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(wide, tall);
+        const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        fade.addColorStop(0, `rgba(150,132,178,${depth})`);
+        fade.addColorStop(0.5, `rgba(150,132,178,${depth * 0.55})`);
+        fade.addColorStop(1, "rgba(150,132,178,0)");
+        ctx.fillStyle = fade;
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+      }
+    });
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+
+function hoodieThread(ctx, job, scale) {
+  hoodieDusk(ctx, job, scale);
+  const thread = "rgba(176,146,180,.62)";
+  const { marks } = job;
+  for (const { name, edges } of job.edges) {
+    const side = name.endsWith("R") ? -1 : 1;
+    onPiece(ctx, job, scale, name, () => {
+      const rows = (points, ...offsets) => offsets.forEach((by) => stitch(ctx, inset(points, by), thread, 0.0011, [0.0028, 0.0012]));
+      const inward = name === "back" ? 1 : side;
+      for (const edge of ["arm", "armL", "armR", "hem", "shoulder"]) if (edges[edge]) rows(edges[edge], inward * 0.003, inward * 0.0085);
+      if (name.startsWith("sleeve")) {
+        const wrist = edges.cuff[0][1];
+        rows([[-0.17, wrist + 0.065], [0.17, wrist + 0.065]], 0, 0.0055);
+      }
+      ctx.scale(side, 1);
+      if (edges.zip) {
+        const at = edges.zip.map((p) => p[1]);
+        const [low, high] = [Math.min(...at), Math.max(...at)];
+        rows([[0.0135, low], [0.0135, high]], 0);
+        ctx.fillStyle = `rgb(${FLEECE[job.slug].zip})`;
+        ctx.fillRect(0, low, 0.0028, high - low);
+        for (let y = low; y < high; y += 0.0024) line(ctx, [[0, y], [0.0018, y]], "rgba(120,112,118,.55)", 0.0011);
+      }
+      if (name.startsWith("front")) {
+        // The shadow of the thick edge falls just outside it.
+        ctx.filter = `blur(${0.0014 * scale}px)`;
+        line(ctx, inset(marks.pocket, 0.003), "rgba(38,26,56,.5)", 0.0045);
+        ctx.filter = "none";
+        rows(marks.pocket, -0.0035, -0.009);
+        rows(marks.opening, -0.011);
+      }
+      // The thick hems pucker into small dark nicks.
+      const nicks = (points, reach) => {
+        const next = random(name.length + 5);
+        for (let i = 0; i + 1 < points.length; i++) {
+          const [[ax, ay], [bx, by]] = [points[i], points[i + 1]];
+          const far = Math.hypot(bx - ax, by - ay);
+          for (let at = 0.006; at < far; at += 0.012 + next() * 0.03) {
+            const [x, y] = [mix(ax, bx, at / far), mix(ay, by, at / far)];
+            const [nx, ny] = [(-(by - ay) / far) * reach, ((bx - ax) / far) * reach];
+            line(ctx, [[x + nx * 0.15, y + ny * 0.15], [x + nx * (0.3 + 0.45 * next()), y + ny * (0.3 + 0.45 * next())]], "rgba(52,36,78,.3)", 0.0012);
+          }
+        }
+      };
+      if (name.startsWith("front")) nicks(marks.opening, -0.011);
+      if (name.startsWith("hood")) {
+        rows([[0.0205, 0], [0.0205, 0.37]], 0);
+        nicks([[0.001, 0.01], [0.001, 0.35]], -0.018);
+      }
+    });
+  }
+}
+
+/** The two zip pulls. Drawn once for colour and once as a mask of what is bare metal. */
+function zipPulls(ctx, job, scale, mask) {
+  const { slider, bandSlider } = job.marks;
+  for (const [piece, [[, low], [, high]]] of [["frontL", slider], ["frontR", slider], ["bandL", bandSlider], ["bandR", bandSlider]]) {
+    onPiece(ctx, job, scale, piece, () => {
+      ctx.scale(piece.endsWith("R") ? -1 : 1, 1);
+      ctx.fillStyle = mask ? "#000" : "#958a76";
+      ctx.fillRect(0, low - 0.001, 0.0056, high - low + 0.002);
+      if (mask) return;
+      line(ctx, [[0.0005, low + 0.003], [0.0005, high - 0.004]], "#3c362d", 0.0018);
+      line(ctx, [[0.0052, low], [0.0052, high]], "#665d4e", 0.0009);
+    });
+  }
+}
+
 // ---------------------------------------------------------------- putting it together
 
 const base64 = async (canvas, quality) => {
@@ -436,7 +667,8 @@ export default async function paint() {
   const bytes = async (path) => new Uint8ClampedArray(await (await fetch(path)).arrayBuffer());
   const [folds, wear] = [await bytes("/folds"), await bytes("/wear")];
   const { width: w, height: h } = job;
-  const jeans = job.slug.includes("jeans");
+  const jeans = DENIM[job.slug];
+  const fleece = FLEECE[job.slug];
   const [W, H] = [w * 2, h * 2];
   const scale = W / job.sheet.width;
   const enlarge = (data) => {
@@ -452,7 +684,7 @@ export default async function paint() {
   const [reliefCanvas, relief] = canvasOf(W, H);
   relief.fillStyle = "#808080";
   relief.fillRect(0, 0, W, H);
-  (jeans ? jeansRelief : shirtRelief)(relief, job, scale);
+  (jeans ? jeans.relief : fleece ? hoodieRelief : shirtRelief)(relief, job, scale);
   const [, soft] = canvasOf(W, H);
   soft.filter = "blur(1px)";
   soft.drawImage(reliefCanvas, 0, 0);
@@ -464,13 +696,14 @@ export default async function paint() {
   const rough = new Float32Array(W * H);
   const next = random(99);
   let fades;
-  if (jeans) {
+  if (jeans || fleece) {
     const [, fadeCtx] = canvasOf(W, H);
-    jeansFade(fadeCtx, job, scale);
+    (jeans ? jeans.fade : hoodieFade)(fadeCtx, job, scale);
     fades = fadeCtx.getImageData(0, 0, W, H).data;
   }
-  const silver = jeans ? undefined : printLayer(job, scale, W, H, "silver");
-  const flame = jeans ? undefined : printLayer(job, scale, W, H, "flame");
+  const plain = jeans || fleece;
+  const silver = plain ? undefined : printLayer(job, scale, W, H, "silver");
+  const flame = plain ? undefined : printLayer(job, scale, W, H, "flame");
 
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -491,16 +724,31 @@ export default async function paint() {
 
         const wash = cloudy(mx * 13, my * 8);
         const blotch = cloudy(mx * 46 + 11, my * 30);
-        let pale = (fades[o + 3] / 255) * (0.6 + 0.8 * blotch);
+        let pale = (fades[o + 3] / 255) * (1 + (0.8 * blotch - 0.4) * jeans.streak);
         // Fold ridges rub pale while the valleys keep their dye.
         pale += Math.max(0, ridge) * 0.34 + (crease / 0.0033 - 0.4) * 0.05 + (wash - 0.42) * 0.22 + 0.06;
-        pale += (rib * 0.045 + (slub - 0.5) * 0.17 + (next() - 0.5) * 0.12) * (0.45 + pale);
+        pale += (rib * 0.045 + (slub - 0.5) * 0.17 * jeans.streak + (next() - 0.5) * 0.12 * jeans.speck) * (0.45 + pale);
         pale = clamp(pale);
-        const [dark, mid, light] = [[48, 49, 54], [112, 107, 102], [208, 203, 196]];
+        const [dark, mid, light] = jeans.tones;
         for (let k = 0; k < 3; k++) {
           image.data[o + k] = (pale < 0.5 ? mix(dark[k], mid[k], pale * 2) : mix(mid[k], light[k], pale * 2 - 1)) * shade;
         }
         rough[i] = 0.93 - 0.06 * pale;
+      } else if (fleece) {
+        const crease = creases(mx, my, 10, 10);
+        // The smooth face of a heavy sweatshirt knit: tiny upright loops.
+        const knit = Math.sin((mx / 0.0021) * Math.PI * 2) * Math.sin((my / 0.0026) * Math.PI * 2 + Math.sin((mx / 0.0021) * Math.PI) * 1.2);
+        const grain = noise(mx * 900, my * 700) - 0.5;
+        const cloud = cloudy(mx * 6 + 4, my * 6);
+        const mottle = cloudy(mx * 38, my * 38);
+        // Below zero is unfaded dye, above it the pink underneath shows.
+        let sun = (fades[o + 3] / 255) * (0.72 + 0.56 * mottle) + (cloud - 0.6) * 0.5 + (mottle - 0.45) * 0.14;
+        sun += Math.max(0, ridge) * 0.3 + (crease / 0.0033 - 0.4) * 0.08 - (1 - open) * 0.25;
+        const lit = clamp(Math.abs(sun)) ** 0.9;
+        const bit = grain * 7 + knit * 2.5 + (next() - 0.5) * 7;
+        for (let k = 0; k < 3; k++) image.data[o + k] = (mix(fleece.mid[k], sun > 0 ? fleece.pale[k] : fleece.dark[k], lit) + bit) * shade;
+        height[i] = seam + crease * 1.05 + knit * 0.00005 + grain * 0.0001;
+        rough[i] = 0.94;
       } else {
         const crease = creases(mx, my, 11, 11);
         const grain = noise(mx * 1100, my * 700) - 0.5;
@@ -541,7 +789,41 @@ export default async function paint() {
     }
   }
   ctx.putImageData(image, 0, 0);
-  (jeans ? jeansThread : shirtThread)(ctx, job, scale);
+  (jeans ? jeans.thread : fleece ? hoodieThread : shirtThread)(ctx, job, scale);
+  let metal;
+  if (job.studs) {
+    paintStuds(ctx, job, scale);
+    const [, studCtx] = canvasOf(W, H);
+    for (const { piece, at, radius } of job.studs) {
+      onPiece(studCtx, job, scale, piece, () => {
+        studCtx.beginPath();
+        studCtx.arc(at[0], at[1], radius * 1.05, 0, Math.PI * 2);
+        studCtx.fill();
+      });
+    }
+    metal = studCtx.getImageData(0, 0, W, H).data;
+  }
+  const { lining, label } = job;
+  if (lining) {
+    ctx.fillStyle = lining.colour;
+    ctx.fillRect((lining.swatch[0] - 0.01) * scale, H - (lining.swatch[1] + 0.085) * scale, 0.075 * scale, 0.095 * scale);
+  }
+  if (label) {
+    const [left, top] = [label.swatch[0] * scale, H - (label.swatch[1] + label.height) * scale];
+    ctx.fillStyle = "#e9e7ea";
+    ctx.fillRect(left - 4, top - 4, label.width * scale + 8, label.height * scale + 8);
+    // The mark on the real label is too blurred to read, so it stays a smudge.
+    ctx.filter = "blur(3px)";
+    ctx.fillStyle = "rgba(70,66,80,.5)";
+    ctx.fillRect(left + label.width * scale * 0.2, top + label.height * scale * 0.22, label.width * scale * 0.6, label.height * scale * 0.1);
+    ctx.filter = "none";
+  }
+  if (fleece) {
+    zipPulls(ctx, job, scale);
+    const [, pullCtx] = canvasOf(W, H);
+    zipPulls(pullCtx, job, scale, true);
+    metal = pullCtx.getImageData(0, 0, W, H).data;
+  }
 
   const [normalCanvas, normal] = canvasOf(W, H);
   const [surfaceCanvas, surface] = canvasOf(W, H);
@@ -563,7 +845,9 @@ export default async function paint() {
       normals.data[o + 2] = (nz / size) * 127.5 + 127.5;
       normals.data[o + 3] = 255;
       surfaces.data[o] = ease(0.05, 0.85, worn[o] / 255) * 255;
-      surfaces.data[o + 1] = rough[i] * 255;
+      const shine = metal ? metal[o + 3] / 255 : 0;
+      surfaces.data[o + 1] = mix(rough[i], 0.34, shine) * 255;
+      surfaces.data[o + 2] = shine * 255;
       surfaces.data[o + 3] = 255;
     }
   }
