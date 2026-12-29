@@ -32,6 +32,7 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
   const renderer = useThree((state) => state.gl);
+  const get = useThree((state) => state.get);
   const canvas = renderer.domElement;
 
   const rig = useMemo(() => {
@@ -50,11 +51,14 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
   useEffect(() => {
     const studio = createStudio(renderer);
     rig.figure.helmet.setReflections(studio.texture);
+    // Lights everything else softly from all round. The helmet keeps its own, full-strength copy.
+    get().scene.environment = studio.texture;
     return () => {
       rig.figure.helmet.setReflections(null);
+      get().scene.environment = null;
       studio.dispose();
     };
-  }, [rig, renderer]);
+  }, [rig, renderer, get]);
 
   useEffect(() => {
     const wardrobe = new Wardrobe({

@@ -2,10 +2,10 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NeutralToneMapping } from "three";
 import type { Garment } from "@/lib/garments";
 import { Avatar } from "./Avatar";
 import { DEFAULT_FINISH, isFinish } from "./helmet";
+import { Lights } from "./Lights";
 import { useOnScreen, useReducedMotion } from "./hooks";
 
 type Props = {
@@ -34,30 +34,6 @@ function Resume({ running }: { running: boolean }) {
   return null;
 }
 
-/** Plain white light, so colours read true. */
-function NeutralLights() {
-  return (
-    <>
-      <hemisphereLight args={["#ffffff", "#b9bcc0", 1.3]} />
-      <directionalLight
-        position={[1.4, 4.4, 2.6]}
-        intensity={2.1}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-1.5}
-        shadow-camera-right={1.5}
-        shadow-camera-top={2.2}
-        shadow-camera-bottom={-1}
-        shadow-camera-near={0.5}
-        shadow-camera-far={9}
-        shadow-normalBias={0.02}
-        shadow-radius={5}
-      />
-      <directionalLight position={[-2.5, 2.2, -2.5]} intensity={1.6} />
-    </>
-  );
-}
-
 export default function Scene({ garments, onReady, onLost }: Props) {
   const maxPixelRatio = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
 
@@ -77,7 +53,7 @@ export default function Scene({ garments, onReady, onLost }: Props) {
         frameloop={running ? "always" : "never"}
         dpr={[1, maxPixelRatio]}
         shadows="percentage"
-        gl={{ alpha: true, antialias: true, toneMapping: NeutralToneMapping }}
+        gl={{ alpha: true, antialias: true }}
         camera={{ fov: 28, near: 0.1, far: 20, position: [0, 1.05, 4.35] }}
         onCreated={({ camera, gl, invalidate }) => {
           camera.lookAt(0, 0.88, 0);
@@ -88,7 +64,7 @@ export default function Scene({ garments, onReady, onLost }: Props) {
           });
         }}
       >
-        <NeutralLights />
+        <Lights detail={maxPixelRatio === 2 ? 2048 : 1024} />
         <Avatar reducedMotion={reducedMotion} finish={finish} garments={garments} onDressed={onDressed} />
         <Resume running={running} />
         <mesh rotation-x={-Math.PI / 2} receiveShadow>

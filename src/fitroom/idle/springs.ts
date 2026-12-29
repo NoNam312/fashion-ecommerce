@@ -109,7 +109,12 @@ export type Sway = {
   trail: { value: [hem: Vector3, left: Vector3, right: Vector3] };
   /** x: hem twist, y: breath, z and w: where the chest is, across and front to back. */
   breath: { value: { x: number; y: number; z: number; w: number } };
+  /** Rest height of the hem hanging over this garment, which shades the cloth just below it. */
+  cover: { value: number };
 };
+
+/** Higher than any garment: nothing hangs over it. */
+export const UNCOVERED = 10;
 
 export class Springs {
   readonly top: Sway;
@@ -127,8 +132,8 @@ export class Springs {
     const [armL, armR, legL, legR] = [sleeve("l"), sleeve("r"), leg("l"), leg("r")];
     this.limbs = [armL, armR, legL, legR];
     const breath = { value: { x: 0, y: 0, z: 0, w: 0 } };
-    this.top = { trail: { value: [this.hem.lag, armL.lag, armR.lag] }, breath };
-    this.bottom = { trail: { value: [new Vector3(), legL.lag, legR.lag] }, breath };
+    this.top = { trail: { value: [this.hem.lag, armL.lag, armR.lag] }, breath, cover: { value: UNCOVERED } };
+    this.bottom = { trail: { value: [new Vector3(), legL.lag, legR.lag] }, breath, cover: { value: UNCOVERED } };
   }
 
   /**
@@ -164,7 +169,7 @@ const SHOULDER = new Vector3(...jointAt("upper_arm_l"));
 const ARM = new Vector3(...jointAt("hand_l")).sub(SHOULDER);
 
 /** How loose each vertex is, worked out from the skin weights and rest shape: x hem, y left, z right, w chest. */
-export function looseness(mesh: SkinnedMesh, slot: string): BufferAttribute {
+function looseness(mesh: SkinnedMesh, slot: string) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, BufferAttribute>;
   const names = mesh.skeleton.bones.map(({ name }) => name);
   const follows = (i: number, pattern: RegExp) => {
@@ -198,24 +203,36 @@ export function looseness(mesh: SkinnedMesh, slot: string): BufferAttribute {
     // A cuff grips the wrist, so the sleeve swings most just above it.
     loose[i * 4 + (left ? 1 : 2)] = arms[i]! * smooth(0.1, 0.6, along) * (1 - 0.65 * smooth(0.8, 1, along));
   }
-  return new BufferAttribute(loose, 4);
+  return { loose: new BufferAttribute(loose, 4), hem: bottom };
 }
 
 const DECLARE = /* glsl */ `
 attribute vec4 loose;
 uniform vec3 swayTrail[3];
 uniform vec4 swayBreath;
+varying float vRestHeight;
 `;
 
 /** Keep in step with `swayed` below, which the tests use. */
 const MOVE = /* glsl */ `
 #include <skinning_vertex>
+vRestHeight = position.y;
 {
   vec2 out2 = transformed.xz - swayBreath.zw;
   vec2 dir = out2 / max(length(out2), 0.001);
   transformed += loose.x * (swayTrail[0] + swayBreath.x * vec3(out2.y, 0.0, -out2.x));
   transformed += loose.y * swayTrail[1] + loose.z * swayTrail[2];
   transformed.xz += loose.w * swayBreath.y * ${SWELL} * (0.65 + 0.35 * dir.y) * dir;
+}
+`;
+
+/** Darkens the last few centimetres under an overlapping hem, which a shadow map is too coarse to catch. */
+const SHADE = /* glsl */ `
+#include <aomap_fragment>
+{
+  float under = mix(1.0, 0.3, pow(smoothstep(swayCover - 0.085, swayCover + 0.01, vRestHeight), 1.4));
+  reflectedLight.directDiffuse *= under;
+  reflectedLight.indirectDiffuse *= under;
 }
 `;
 
@@ -233,14 +250,19 @@ export function swayed(point: Vector3, loose: BufferAttribute, i: number, { trai
   return point;
 }
 
-/** Lets a garment that is already on the avatar's skeleton move with the springs. */
-export function loosen(mesh: SkinnedMesh, slot: string, sway: Sway) {
-  mesh.geometry.setAttribute("loose", looseness(mesh, slot));
+/** Lets a garment that is already on the avatar's skeleton move with the springs. Returns the height of its hem. */
+export function loosen(mesh: SkinnedMesh, slot: string, sway: Sway): number {
+  const { loose, hem } = looseness(mesh, slot);
+  mesh.geometry.setAttribute("loose", loose);
   const patch = (material: Material) => {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.swayTrail = sway.trail;
       shader.uniforms.swayBreath = sway.breath;
       shader.vertexShader = DECLARE + shader.vertexShader.replace("#include <skinning_vertex>", MOVE);
+      if (!shader.fragmentShader.includes("#include <aomap_fragment>")) return;
+      shader.uniforms.swayCover = sway.cover;
+      shader.fragmentShader =
+        "uniform float swayCover;\nvarying float vRestHeight;\n" + shader.fragmentShader.replace("#include <aomap_fragment>", SHADE);
     };
     material.customProgramCacheKey = () => "sway";
   };
@@ -248,4 +270,5 @@ export function loosen(mesh: SkinnedMesh, slot: string, sway: Sway) {
   // Shadows use their own material, which has to move the same way.
   mesh.customDepthMaterial = new MeshDepthMaterial();
   patch(mesh.customDepthMaterial);
+  return hem;
 }
