@@ -49,8 +49,11 @@ Each vibe is a theme applied to scene and UI together. Starter set, to be refine
 | `street` | washed denim `#6F8FB5` | orange `#FF6A1A` | baggy denim, jerseys, skate shoes |
 
 ### The character
-- One androgynous mannequin with a **helmet or stylised headpiece and no face**. This avoids the uncanny valley, hides skin and hair work, and gives the brand a mascot.
-- The base look must be our own design. Default headwear is ours; sold headwear uses the `head` slot.
+- One androgynous figure with realistic proportions, a **full-face biker helmet and no visible face**. This avoids the uncanny valley, hides skin and hair work, and gives the brand a mascot.
+- The helmet is our own design: round 2 in `docs/concepts/character.html`. One model, three finishes: `black` (default), `chrome`, `pearl`.
+- Shoppers choose the finish. Changing vibe never overrides their choice.
+- The helmet and undersuit are part of the character, not products. The UI must not present them as for sale.
+- Sold headwear uses the `head` slot and replaces the helmet, which needs a plain faceless head underneath. Build that only once we sell headwear.
 - One body for v1. A second body roughly doubles garment fitting work, so it waits until Phase 5.
 
 ## Idle system
@@ -213,7 +216,7 @@ Notes for building, not legal advice. Confirm with a professional before launch.
 | Phase | Build | Exit test |
 |---|---|---|
 | **0. Proof** | Project setup, avatar with base idle and gaze, 2 tops and 1 bottom made from real listings | Swapping works mid-animation with no visible clipping, and we know the hours per garment |
-| **1. Alive** | All 5 idle layers, slots, turn and zoom, 2 vibes, both light modes | Someone new watches for 60 s and doesn't call it stiff or looping |
+| **1. Alive** | All 5 idle layers, slots, helmet finish picker, turn and zoom, 2 vibes, both light modes | Someone new watches for 60 s and doesn't call it stiff or looping |
 | **2. Shop** | Catalogue, product pages, cart, Stripe test mode, shareable fits, no-WebGL fallback | A full test purchase works on a phone with 3D disabled |
 | **3. Stock** | Samples, 12+ wearable items, own photos, all 4 vibes, policies | Every item reviewed against its sample |
 | **4. Launch** | Live payments, manual fulfilment admin, analytics, performance pass | 5 real orders delivered to people we know |
@@ -226,7 +229,8 @@ If Phase 0 shows garments take too long, cut the wearable catalogue. Do not lowe
 ## Open decisions
 Ask the owner; don't assume.
 - [ ] Brand name and domain
-- [ ] Helmet and mannequin design (needs concept sketches before modelling)
+- [x] Helmet and mannequin design: biker helmet in three finishes, black by default
+- [ ] Sell headwear at launch? (decides whether we model a bare head)
 - [ ] Which vibe leads the homepage
 - [ ] Target price range and minimum margin
 - [ ] Ship to Australia only at launch? (default: yes)

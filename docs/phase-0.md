@@ -11,7 +11,7 @@ One part at a time. Each part is checked, committed and pushed before the next s
 | **3. Life** | Base idle and cursor gaze in one per-frame update, reduced motion, pause when hidden | The figure is never frozen, and gaze is clamped and smooth | – |
 | **4. Swapping** | Outfit store, garment load, rebind by bone name, cache and dispose | Test garments swap mid-animation without a gap | – |
 | **5. Model checks** | `pnpm models:optimise` and `pnpm models:check` | A model that breaks a budget or bone name fails the check | – |
-| **6. Real avatar** | Our own mannequin, modelled and rigged in Blender, replaces the stand-in | It passes `models:check` with idle and gaze working | Approved concept sketch; who models it |
+| **6. Real avatar** | Realistic body and the biker helmet in black, chrome and pearl, modelled and rigged in Blender, replace the stand-in | It passes `models:check` with idle and gaze working | Who models it (design chosen: `concepts/character.html`) |
 | **7. Real garments** | 2 tops and 1 bottom from real listings, hours recorded in `garment-log.md` | The phase exit test passes | Chosen listings, samples, who makes them |
 
 Parts 2 to 5 are code and use stand-in shapes, which are for development only and must never appear as products. Parts 6 and 7 cannot be finished in code alone, so start their decisions early.

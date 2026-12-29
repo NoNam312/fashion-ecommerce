@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en-AU">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character concepts</title>
+<style>
+  body { margin: 0; background: #e4e6e9; color: #15171a; font: 15px/1.45 Arial, Helvetica, sans-serif; }
+  main { max-width: 1400px; margin: auto; padding: 28px 24px 48px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -.02em; }
+  h2 { font-size: 30px; margin: 0; letter-spacing: -.03em; }
+  p { margin: 6px 0 0; }
+  .muted { color: #4c5157; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 24px; }
+  article { border-top: 1px solid #a4a9af; padding-top: 14px; }
+  svg { display: block; width: 100%; height: auto; }
+  dl { margin: 12px 0 0; display: grid; grid-template-columns: 78px 1fr; gap: 6px 10px; }
+  dt { color: #4c5157; } dd { margin: 0; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+</style>
+<main>
+  <h1>Character concepts</h1>
+  <p class="muted">Sketches for choosing a direction, not final models. The body wears a plain full-cover undersuit; real products go on top.</p>
+  <h1 style="margin-top:28px">Round 2: Biker</h1>
+  <p class="muted">Chosen direction. One helmet shape in three finishes: shoppers pick, and gloss black is the default.</p>
+  <div class="grid" id="biker"></div>
+  <h1 style="margin-top:48px">Round 1</h1>
+  <div class="grid" id="grid"></div>
+</main>
+
+<!-- Shared shading. Each helmet is drawn in a box from -150 to 150. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="b4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="b9" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="b16" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdfeff"/><stop offset=".25" stop-color="#cfd6de"/><stop offset=".45" stop-color="#8e98a4"/>
+      <stop offset=".53" stop-color="#2c323a"/><stop offset=".6" stop-color="#5d6772"/><stop offset=".78" stop-color="#d5dbe2"/><stop offset="1" stop-color="#7d8792"/>
+    </linearGradient>
+    <linearGradient id="chrome2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9edf2"/><stop offset=".35" stop-color="#a5afba"/><stop offset=".5" stop-color="#1f242b"/><stop offset=".66" stop-color="#8a95a1"/><stop offset="1" stop-color="#eef1f5"/>
+    </linearGradient>
+    <linearGradient id="matte" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b6067"/><stop offset=".5" stop-color="#34383e"/><stop offset="1" stop-color="#1b1e22"/>
+    </linearGradient>
+    <linearGradient id="slat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8d949c"/><stop offset=".35" stop-color="#4b5057"/><stop offset="1" stop-color="#202327"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a4f57"/><stop offset=".3" stop-color="#1b1d21"/><stop offset=".75" stop-color="#0b0c0e"/><stop offset="1" stop-color="#33373d"/>
+    </linearGradient>
+    <linearGradient id="pearl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#eceaf0"/><stop offset="1" stop-color="#b3b2be"/>
+    </linearGradient>
+    <linearGradient id="visor-ice" x1="0" y1="0" x2=".6" y2="1">
+      <stop offset="0" stop-color="#e6f6ff"/><stop offset=".28" stop-color="#4f9dc9"/><stop offset=".6" stop-color="#0f2433"/><stop offset="1" stop-color="#2d6c91"/>
+    </linearGradient>
+    <linearGradient id="visor-orange" x1="0" y1="0" x2=".6" y2="1">
+      <stop offset="0" stop-color="#ffd9a8"/><stop offset=".28" stop-color="#ff6a1a"/><stop offset=".6" stop-color="#4a1200"/><stop offset="1" stop-color="#b93d06"/>
+    </linearGradient>
+    <linearGradient id="visor-pink" x1="0" y1="0" x2=".6" y2="1">
+      <stop offset="0" stop-color="#ffe6f2"/><stop offset=".28" stop-color="#ff7fb8"/><stop offset=".6" stop-color="#571436"/><stop offset="1" stop-color="#c9417f"/>
+    </linearGradient>
+    <linearGradient id="jelly" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2fbff"/><stop offset=".5" stop-color="#a9daf2"/><stop offset="1" stop-color="#6db4d8"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<script>
+const front = "M0,-128 C66,-128 98,-84 98,-22 C98,32 82,72 54,106 C40,124 22,130 0,130 C-22,130 -40,124 -54,106 C-82,72 -98,32 -98,-22 C-98,-84 -66,-128 0,-128 Z";
+// Turned to the viewer's right: fuller back of the head on the left, face to the right.
+const turned = "M-12,-128 C58,-130 98,-92 104,-36 C108,4 104,34 100,60 C97,90 84,116 58,126 C36,133 12,128 -8,116 C-34,104 -62,92 -86,62 C-112,28 -118,-20 -102,-62 C-88,-102 -56,-127 -12,-128 Z";
+const neck = (x) => `<path d="M${x - 44},84 L${x - 50},150 L${x + 50},150 L${x + 44},84 Z" fill="#23262a"/>`;
+
+/** Wraps a shell with a clip so shading stays inside it. */
+const shell = (id, d, fill, inside, line = "#15171a") => `
+  <clipPath id="${id}"><path d="${d}"/></clipPath>
+  <g clip-path="url(#${id})"><rect x="-150" y="-150" width="300" height="300" fill="${fill}"/>${inside}</g>
+  <path d="${d}" fill="none" stroke="${line}" stroke-width="1.6"/>`;
+
+const helmets = {
+  crease: {
+    front: (id) => neck(0) + shell(id, front, "url(#chrome)", `
+      <ellipse cx="-62" cy="-50" rx="16" ry="56" fill="#fff" filter="url(#b9)" opacity=".9"/>
+      <ellipse cx="92" cy="10" rx="20" ry="90" fill="#2b3138" filter="url(#b9)" opacity=".75"/>
+      <path d="M-110,20 C-60,2 40,4 110,26 L110,44 C50,26 -50,26 -110,42 Z" fill="#15181c" filter="url(#b4)" opacity=".55"/>
+      <path d="M-26,-140 C-70,-60 -58,-30 -8,-8 C48,16 62,52 26,140 L120,140 L120,-140 Z" fill="url(#chrome2)" opacity=".92"/>
+      <ellipse cx="50" cy="-82" rx="30" ry="20" fill="#fff" filter="url(#b9)" opacity=".95"/>
+      <ellipse cx="62" cy="92" rx="14" ry="34" fill="#fff" filter="url(#b9)" opacity=".7"/>
+      <path d="M-26,-140 C-70,-60 -58,-30 -8,-8 C48,16 62,52 26,140 C44,56 34,34 -14,16 C-76,-8 -84,-62 -26,-140 Z" fill="#0c0e11"/>
+      <path d="M-26,-140 C-70,-60 -58,-30 -8,-8 C48,16 62,52 26,140" fill="none" stroke="#fff" stroke-width="2.4"/>`),
+    turned: (id) => neck(-12) + shell(id, turned, "url(#chrome)", `
+      <ellipse cx="-66" cy="-56" rx="22" ry="44" fill="#fff" filter="url(#b9)" opacity=".9"/>
+      <path d="M-130,14 C-70,-4 30,2 120,20 L120,40 C40,22 -60,20 -130,40 Z" fill="#15181c" filter="url(#b4)" opacity=".5"/>
+      <path d="M24,-140 C-2,-70 14,-34 52,-12 C88,10 94,50 62,140 L130,140 L130,-140 Z" fill="url(#chrome2)" opacity=".92"/>
+      <ellipse cx="66" cy="-82" rx="18" ry="18" fill="#fff" filter="url(#b9)" opacity=".95"/>
+      <path d="M24,-140 C-2,-70 14,-34 52,-12 C88,10 94,50 62,140 C76,58 68,36 38,16 C-14,-8 -28,-66 24,-140 Z" fill="#0c0e11"/>
+      <path d="M24,-140 C-2,-70 14,-34 52,-12 C88,10 94,50 62,140" fill="none" stroke="#fff" stroke-width="2.4"/>`),
+  },
+  shutter: {
+    front: (id) => {
+      const face = "M-66,-54 C-30,-68 30,-68 66,-54 C76,-20 70,34 42,82 C20,94 -20,94 -42,82 C-70,34 -76,-20 -66,-54 Z";
+      let slats = "";
+      for (let i = 0; i < 7; i++) {
+        const y = -66 + i * 23;
+        slats += `<path d="M-90,${y} Q0,${y + 15} 90,${y} L90,${y + 14} Q0,${y + 31} -90,${y + 14} Z" fill="url(#slat)"/><path d="M-90,${y} Q0,${y + 15} 90,${y}" stroke="#c4cad0" stroke-width="1.4" fill="none"/>`;
+      }
+      return neck(0) + [-1, 1].map((s) => `<g transform="scale(${s},1)"><rect x="88" y="-46" width="24" height="70" rx="11" fill="#1b1e22" stroke="#15171a"/><rect x="104" y="-36" width="12" height="50" rx="6" fill="url(#chrome)" stroke="#15171a"/></g>`).join("") +
+        shell(id, front, "url(#matte)", `
+        <ellipse cx="-44" cy="-92" rx="42" ry="20" fill="#c9ced4" filter="url(#b16)" opacity=".75"/>
+        <path d="M0,-130 L0,-64" stroke="#15171a" stroke-width="2"/>
+        <clipPath id="${id}f"><path d="${face}"/></clipPath>
+        <g clip-path="url(#${id}f)"><rect x="-100" y="-80" width="200" height="190" fill="#ff6a1a"/><ellipse cx="0" cy="96" rx="80" ry="40" fill="#8a2f00" filter="url(#b9)"/>${slats}
+          <ellipse cx="74" cy="20" rx="22" ry="90" fill="#000" filter="url(#b9)" opacity=".5"/></g>
+        <path d="${face}" fill="none" stroke="#111316" stroke-width="5"/><path d="${face}" fill="none" stroke="#7b828a" stroke-width="1.2"/>
+        <path d="M-22,108 H22" stroke="#111316" stroke-width="4" stroke-linecap="round"/>`);
+    },
+    turned: (id) => {
+      const face = "M22,-58 C52,-66 84,-62 100,-50 C108,-10 104,40 86,84 C68,94 50,92 38,84 C16,40 8,-14 22,-58 Z";
+      let slats = "";
+      for (let i = 0; i < 7; i++) {
+        const y = -70 + i * 23;
+        slats += `<path d="M0,${y} Q66,${y + 18} 116,${y + 4} L116,${y + 18} Q66,${y + 33} 0,${y + 14} Z" fill="url(#slat)"/><path d="M0,${y} Q66,${y + 18} 116,${y + 4}" stroke="#c4cad0" stroke-width="1.4" fill="none"/>`;
+      }
+      return neck(-12) + shell(id, turned, "url(#matte)", `
+        <ellipse cx="-50" cy="-88" rx="46" ry="22" fill="#c9ced4" filter="url(#b16)" opacity=".75"/>
+        <path d="M-10,-130 C30,-118 52,-92 60,-62" stroke="#15171a" stroke-width="2" fill="none"/>
+        <clipPath id="${id}f"><path d="${face}"/></clipPath>
+        <g clip-path="url(#${id}f)"><rect x="0" y="-80" width="130" height="190" fill="#ff6a1a"/>${slats}</g>
+        <path d="${face}" fill="none" stroke="#111316" stroke-width="5"/><path d="${face}" fill="none" stroke="#7b828a" stroke-width="1.2"/>
+        <ellipse cx="-34" cy="-8" rx="33" ry="40" fill="#1b1e22" stroke="#111316" stroke-width="2"/>
+        <ellipse cx="-37" cy="-8" rx="25" ry="31" fill="url(#chrome)"/><ellipse cx="-39" cy="-8" rx="10" ry="13" fill="#1b1e22"/>
+        <path d="M58,108 H80" stroke="#111316" stroke-width="4" stroke-linecap="round"/>`);
+    },
+  },
+  jelly: {
+    front: (id) => neck(0) + shell(id, front, "url(#jelly)", `
+      <path d="M0,-88 C46,-88 62,-54 62,-14 C62,36 46,76 30,140 L-30,140 C-46,76 -62,36 -62,-14 C-62,-54 -46,-88 0,-88 Z" fill="#1d3442" filter="url(#b9)" opacity=".72"/>
+      <path d="${front}" fill="none" stroke="#fff" stroke-width="16" filter="url(#b4)" opacity=".6"/>
+      <ellipse cx="-44" cy="-86" rx="28" ry="15" transform="rotate(-32 -44 -86)" fill="#fff" opacity=".9" filter="url(#b4)"/>
+      <path d="M58,84 C72,66 82,44 86,20" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" filter="url(#b4)"/>
+      <path d="M-34,100 Q0,112 34,100 M-28,112 Q0,123 28,112" stroke="#3f86a8" stroke-width="2.4" fill="none"/>`, "#2f6a88") + `
+      <path d="M-106,-34 C-60,-50 -26,-40 0,-30 C26,-40 60,-50 106,-34 C112,-8 92,18 58,20 C30,21 14,6 0,2 C-14,6 -30,21 -58,20 C-92,18 -112,-8 -106,-34 Z" fill="url(#chrome2)" stroke="#15171a" stroke-width="1.6"/>
+      <path d="M-94,-26 C-62,-38 -34,-32 -14,-24 M94,-26 C62,-38 34,-32 14,-24" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>`,
+    turned: (id) => neck(-12) + shell(id, turned, "url(#jelly)", `
+      <path d="M0,-90 C50,-90 72,-54 74,-14 C76,40 50,80 24,140 L-40,140 C-44,80 -72,40 -72,-10 C-72,-56 -48,-90 0,-90 Z" fill="#1d3442" filter="url(#b9)" opacity=".72"/>
+      <path d="${turned}" fill="none" stroke="#fff" stroke-width="16" filter="url(#b4)" opacity=".6"/>
+      <ellipse cx="-50" cy="-88" rx="30" ry="15" transform="rotate(-34 -50 -88)" fill="#fff" opacity=".9" filter="url(#b4)"/>
+      <path d="M50,104 Q74,110 90,96 M48,116 Q68,121 82,110" stroke="#3f86a8" stroke-width="2.4" fill="none"/>`, "#2f6a88") + `
+      <path d="M-70,-30 C-20,-36 12,-48 52,-32 C66,-38 92,-46 110,-34 C118,-10 106,16 88,18 C76,18 68,6 60,2 C44,8 34,22 8,20 C-18,18 -34,-4 -70,-14 Z" fill="url(#chrome2)" stroke="#15171a" stroke-width="1.6"/>
+      <path d="M-40,-26 C-6,-30 16,-38 42,-26 M68,-28 C82,-34 94,-34 102,-28" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>`,
+  },
+};
+
+/** Full-face motorcycle helmet: rounded crown, wide mirrored visor, protruding vented chin. */
+const biker = ({ paint, visor, stripe, trim, light }) => {
+  const visorShape = (id, d, glare) => `
+    <path d="${d}" fill="#0a0b0d" stroke="#0a0b0d" stroke-width="13" stroke-linejoin="round"/>
+    <clipPath id="${id}v"><path d="${d}"/></clipPath>
+    <g clip-path="url(#${id}v)"><rect x="-130" y="-70" width="260" height="120" fill="url(#${visor})"/>${glare}</g>
+    <path d="${d}" fill="none" stroke="#fff" stroke-width="1.4" opacity=".55"/>`;
+  const slot = (d) => `<path d="${d}" fill="#0a0b0d" stroke="${trim}" stroke-width="1.6"/>`;
+  return {
+    front: (id) => neck(0) + shell(id, "M0,-132 C72,-132 112,-92 115,-28 C117,20 108,62 88,94 C68,122 38,132 0,132 C-38,132 -68,122 -88,94 C-108,62 -117,20 -115,-28 C-112,-92 -72,-132 0,-132 Z", `url(#${paint})`, `
+      <path d="M-46,-140 C-58,-108 -58,-80 -64,-40 L-34,-46 C-32,-84 -30,-108 -16,-140 Z" fill="${stripe}"/>
+      <path d="M-9,-140 C-22,-108 -25,-84 -26,-46 L-18,-47 C-17,-84 -14,-108 0,-140 Z" fill="${stripe}"/>
+      <ellipse cx="-70" cy="-88" rx="26" ry="15" transform="rotate(-48 -70 -88)" fill="#fff" filter="url(#b4)" opacity="${light}"/>
+      <ellipse cx="52" cy="-100" rx="34" ry="9" transform="rotate(26 52 -100)" fill="#fff" filter="url(#b4)" opacity="${light}"/>
+      <path d="M-120,44 C-60,72 60,72 120,44 L120,58 C60,86 -60,86 -120,58 Z" fill="#fff" filter="url(#b4)" opacity="${light * .7}"/>
+      <ellipse cx="112" cy="40" rx="18" ry="90" fill="#000" filter="url(#b9)" opacity=".5"/>
+      <path d="M0,142 C-50,142 -90,120 -100,90 C-60,120 60,120 100,90 C90,120 50,142 0,142 Z" fill="#000" filter="url(#b9)" opacity=".45"/>`) +
+      visorShape(id, "M-94,-40 C-60,-58 60,-58 94,-40 C103,-16 99,14 86,28 C54,42 26,38 0,38 C-26,38 -54,42 -86,28 C-99,14 -103,-16 -94,-40 Z", `
+        <path d="M-84,-46 L-30,-60 L-62,50 L-104,50 Z" fill="#fff" opacity=".34"/><path d="M-20,-60 L-6,-60 L-40,50 L-54,50 Z" fill="#fff" opacity=".22"/>
+        <path d="M-100,4 C-40,16 40,16 100,2 L100,8 C40,24 -40,24 -100,12 Z" fill="#fff" opacity=".28" filter="url(#b4)"/>`) +
+      [-1, 1].map((x) => `<g transform="scale(${x},1)"><circle cx="105" cy="-8" r="10" fill="url(#chrome)" stroke="#0a0b0d" stroke-width="1.6"/>${slot("M50,82 L78,68 L74,84 L52,96 Z")}</g>`).join("") +
+      slot("M-32,84 L32,84 L24,106 L-24,106 Z") + `<path d="M-27,91 H27 M-25,98 H25" stroke="${trim}" stroke-width="1.6"/>` +
+      slot("M22,-84 L48,-78 L46,-71 L24,-76 Z"),
+    turned: (id) => neck(-14) + shell(id, "M-16,-132 C58,-136 100,-98 107,-48 C110,-22 112,4 118,30 C127,62 122,96 98,114 C70,131 20,132 -20,124 C-70,113 -112,80 -120,18 C-126,-62 -90,-128 -16,-132 Z", `url(#${paint})`, `
+      <path d="M-6,-140 C24,-116 34,-84 34,-46 L62,-50 C58,-88 46,-118 22,-140 Z" fill="${stripe}"/>
+      <path d="M30,-140 C54,-116 66,-86 69,-48 L77,-48 C74,-86 62,-116 38,-140 Z" fill="${stripe}"/>
+      <ellipse cx="-62" cy="-82" rx="40" ry="18" transform="rotate(-42 -62 -82)" fill="#fff" filter="url(#b9)" opacity="${light}"/>
+      <path d="M-124,52 C-90,58 -60,34 -36,30 C10,60 70,64 124,42 L124,54 C70,78 6,76 -34,46 C-58,50 -90,74 -124,66 Z" fill="#fff" filter="url(#b4)" opacity="${light * .7}"/>
+      <path d="M-130,40 C-108,110 -40,140 40,142 L40,122 C-40,120 -90,92 -106,40 Z" fill="#000" filter="url(#b9)" opacity=".45"/>
+      <path d="M-46,-4 C-72,8 -96,14 -124,12" stroke="#0a0b0d" stroke-width="2" fill="none"/>`) +
+      visorShape(id, "M-32,-42 C10,-60 74,-60 104,-44 C111,-20 113,6 110,24 C80,40 30,42 -6,34 C-32,24 -42,-10 -32,-42 Z", `
+        <path d="M-14,-54 L30,-66 L6,50 L-30,50 Z" fill="#fff" opacity=".34"/><path d="M40,-66 L52,-66 L30,50 L18,50 Z" fill="#fff" opacity=".22"/>`) +
+      `<circle cx="-42" cy="-4" r="17" fill="url(#chrome)" stroke="#0a0b0d" stroke-width="2"/><circle cx="-42" cy="-4" r="6" fill="#0a0b0d"/>` +
+      slot("M14,82 L46,72 L46,88 L20,97 Z") + slot("M70,82 L112,76 L108,98 L76,105 Z") + `<path d="M73,90 L110,84 M75,97 L109,91" stroke="${trim}" stroke-width="1.6"/>` +
+      slot("M82,-86 L93,-76 L95,-68 L85,-77 Z"),
+  };
+};
+helmets.bikerchrome = biker({ paint: "chrome", visor: "visor-ice", stripe: "#15181c", trim: "#aeb7c1", light: .9 });
+helmets.bikerblack = biker({ paint: "gloss", visor: "visor-orange", stripe: "#c9ced6", trim: "#7b828a", light: .55 });
+helmets.bikerpearl = biker({ paint: "pearl", visor: "visor-pink", stripe: "#ff9fcb", trim: "#c9c8d2", light: .9 });
+
+/* Body: half outlines at about 7.7 heads tall, then a sway so the weight sits on one leg. */
+function curve(points) {
+  let d = `M${points[0]}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p = (k) => points[Math.min(points.length - 1, Math.max(0, k))];
+    const [a, b, c, e] = [p(i - 1), p(i), p(i + 1), p(i + 2)];
+    d += ` C${b[0] + (c[0] - a[0]) / 6},${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6},${c[1] - (e[1] - b[1]) / 6} ${c[0]},${c[1]}`;
+  }
+  return d;
+}
+
+function body(key, o) {
+  const warp = (s) => ([x, y]) => {
+    const wide = y < 230 ? o.shoulders : y < 330 ? o.shoulders + (o.hips - o.shoulders) * (y - 230) / 100 : o.hips;
+    let X = s * x * wide;
+    const legs = Math.max(0, (y - 390) / 400);
+    X += s * legs * (s > 0 ? o.stance + 12 : o.stance);
+    const sway = o.sway * Math.sin(Math.min(1, Math.max(0, (y - 120) / 540)) * Math.PI);
+    const tilt = (y < 260 ? -1 : 1) * o.tilt * Math.exp(-Math.pow((y < 260 ? y - 170 : y - 400) / 90, 2));
+    return [+(X + sway).toFixed(1), +(y + X * tilt).toFixed(1)];
+  };
+  const L = warp(-1), R = warp(1);
+  const torsoHalf = [[21, 96], [22, 122], [34, 138], [62, 149], [84, 160], [88, 184], [79, 214], [77, 240], [68, 276], [62, 306], [66, 340], [76, 380], [76, 398], [52, 420], [20, 432], [0, 434]];
+  const leg = [[77, 384], [79, 430], [74, 490], [62, 548], [56, 582], [59, 624], [56, 668], [47, 716], [41, 748], [44, 766], [57, 784], [55, 796], [20, 796], [16, 785], [20, 766], [21, 744], [20, 700], [17, 650], [20, 602], [21, 574], [15, 530], [7, 470], [2, 428], [14, 420], [36, 408], [58, 394]];
+  const arm = [[80, 157], [98, 165], [107, 190], [108, 224], [104, 262], [103, 296], [109, 326], [106, 366], [99, 402], [106, 422], [109, 446], [104, 474], [97, 484], [91, 474], [92, 448], [86, 440], [87, 416], [87, 400], [86, 362], [83, 326], [83, 296], [82, 256], [80, 214], [76, 186]];
+  const torso = curve([...torsoHalf.map(L).reverse(), ...torsoHalf.map(R)]) + " Z";
+  const limbs = [L, R].map((f) => ({ leg: curve(leg.map(f)) + " Z", arm: curve(arm.map(f)) + " Z" }));
+  const part = (n, d) => `<clipPath id="${key}-body-${n}"><path d="${d}"/></clipPath><path d="${d}" fill="${o.fill}"/>
+    <g clip-path="url(#${key}-body-${n})"><path d="${d}" fill="none" stroke="#000" stroke-width="30" opacity=".42" filter="url(#b9)" transform="translate(7,2)"/><path d="${d}" fill="none" stroke="${o.rim}" stroke-width="7" opacity=".55" filter="url(#b4)" transform="translate(3,3)"/></g>
+    <path d="${d}" fill="none" stroke="#111316" stroke-width="1.2"/>`;
+  const line = (pts, f, w = 1.4) => `<path d="${curve(pts.map(f))}" fill="none" stroke="${o.seam}" stroke-width="${w}"/>`;
+  const seams = [L, R].map((f) => o.seams.map((s) => line(s, f)).join("")).join("");
+  const [hx, hy] = R([0, 60]);
+  return `<ellipse cx="0" cy="794" rx="150" ry="13" fill="#15171a" opacity=".22" filter="url(#b9)"/>
+    ${part("a0", limbs[0].arm)}${part("a1", limbs[1].arm)}${part("t", torso)}${part("l0", limbs[0].leg)}${part("l1", limbs[1].leg)}${seams}
+    <g transform="translate(${hx},${hy}) scale(.475)">${helmets[key][o.view](key + "s")}</g>`;
+}
+
+const concepts = [
+  { key: "crease", name: "A. Crease", idea: "One liquid-chrome shell, cut by a single dark fold that sweeps across the face.",
+    rows: [["Feels", "Sleek, eerie, sculptural"], ["Body", "Lean and balanced, satin graphite suit"], ["Good", "The chrome picks up each vibe’s colours, so the whole scene reacts; smooth shape suits caps and glasses"], ["Watch", "Chrome needs careful lighting, and a slim dark line has to do all the work of showing where the character looks"]],
+    body: { shoulders: 1, hips: .95, stance: 14, sway: 7, tilt: .05, fill: "#5a6068", rim: "#e6ebf0", seam: "#24282d", view: "front",
+      seams: [[[0, 150], [30, 200], [54, 250], [58, 306], [42, 352], [30, 396]], [[70, 430], [52, 500], [40, 574], [50, 650], [34, 750]]] } },
+  { key: "shutter", name: "B. Shutter", idea: "A matte shell with angled slats where a face would be, and light glowing between them.",
+    rows: [["Feels", "Guarded, street, a bit like a speaker"], ["Body", "Broader shoulders, wide stance, matte black suit"], ["Good", "Clearest at showing where the character is looking; the glow changes with the vibe"], ["Watch", "Ear discs get in the way of some hats and all glasses"]],
+    body: { shoulders: 1.1, hips: 1, stance: 24, sway: 3, tilt: .025, fill: "#3b3f45", rim: "#aab1b9", seam: "#17191c", view: "front",
+      seams: [[[0, 236], [40, 240], [77, 226]], [[0, 318], [62, 314]], [[21, 556], [40, 548], [62, 552]], [[21, 612], [40, 618], [60, 612]]] } },
+  { key: "jelly", name: "C. Jelly", idea: "Frosted see-through plastic over a dark inner form, with chrome shades moulded in.",
+    rows: [["Feels", "Playful, very 2000, like an old candy-coloured computer"], ["Body", "Slimmer and longer, pale matte suit"], ["Good", "The most Y2K, and the shell colour can change per vibe"], ["Watch", "See-through materials are slow on phones, so we’d fake part of it; built-in shades rule out showing glasses for sale"]],
+    body: { shoulders: .92, hips: .9, stance: 9, sway: 10, tilt: .06, fill: "#a9bcc8", rim: "#ffffff", seam: "#4d6a7a", view: "turned",
+      seams: [[[62, 149], [66, 200], [58, 260], [50, 306], [58, 380]], [[40, 420], [44, 500], [38, 580], [40, 660], [30, 750]]] } },
+];
+
+const lean = concepts[0].body;
+const bikers = [
+  { key: "bikerchrome", name: "D1. Chrome", idea: "Mirror shell, ice-blue visor, black stripes.",
+    rows: [["Suits", "Metallics, moto jackets, wraparounds"], ["Good", "Reflects the scene, so it changes with every vibe"], ["Watch", "Needs the most careful lighting"]], body: { ...lean, view: "turned" } },
+  { key: "bikerblack", name: "D2. Gloss black (default)", idea: "Black shell, orange mirror visor, silver stripes.",
+    rows: [["Suits", "Baggy denim, cargos, techwear"], ["Good", "The most anonymous, and goes with any outfit"], ["Watch", "Can disappear against the near-black cyber backdrop without a rim light"]], body: { ...lean, fill: "#3b3f45", rim: "#aab1b9", seam: "#17191c", view: "front" } },
+  { key: "bikerpearl", name: "D3. Pearl", idea: "White pearl shell, pink mirror visor, pink stripes.",
+    rows: [["Suits", "Baby tees, velour, platform shoes"], ["Good", "The softest and most playful"], ["Watch", "Leans towards one vibe more than the others"]], body: { ...lean, fill: "#b9bcc6", rim: "#ffffff", seam: "#6d707c", view: "turned" } },
+];
+
+const render = (list) => list.map((c) => `
+  <article>
+    <h2>${c.name}</h2><p>${c.idea}</p>
+    <svg viewBox="-160 -140 640 1130" role="img" aria-label="${c.name}: ${c.idea}">
+      <g transform="translate(0,10)">${helmets[c.key].front(c.key + "f")}</g>
+      <g transform="translate(320,10)">${helmets[c.key].turned(c.key + "t")}</g>
+      <g transform="translate(160,182)">${body(c.key, c.body)}</g>
+    </svg>
+    <dl>${c.rows.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join("")}</dl>
+  </article>`).join("");
+document.getElementById("biker").innerHTML = render(bikers);
+document.getElementById("grid").innerHTML = render(concepts);
+</script>
+</html>
