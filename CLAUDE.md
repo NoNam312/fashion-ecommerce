@@ -1,0 +1,240 @@
+# CLAUDE.md
+
+Working title: **Y2K Fit Room** (placeholder, final name undecided)
+
+An online clothing store where shoppers dress a living 3D character before they buy. Items are curated from AliExpress and shipped by the supplier. The 3D fitting room is the product's main draw; the shop around it stays simple.
+
+**The question the site answers:** "Does this piece match my aesthetic, and does it work with the rest of the fit?"
+It does **not** answer "will this fit my body?" Never write copy or UI that implies it does.
+
+## Status
+
+Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Update this line when a phase's exit test passes. Do not start work from a later phase early.
+
+## Non-negotiables
+
+1. The character is never frozen. If the canvas is visible, something is moving (see Idle system).
+2. Every wearable item in the scene is a real product that can be bought. No fantasy clothes that aren't for sale.
+3. Shoppers can always see the garment's true colour, and real photos sit next to the 3D view.
+4. The shop works without 3D. Browsing, product pages and checkout must never depend on WebGL.
+5. The design is original. The starting reference was Studio Putto's "ALTER" concept: borrow the *idea* (one figure, swap parts, whole scene reacts), never its layout, wordmark, helmets or red-on-red look.
+
+## Experience
+
+### Main screen: the Fit Room
+- One full-body character, centre stage, wearing a full outfit on load. Never an empty mannequin.
+- Slots: `head`, `top`, `outer`, `bottom`, `shoes`, `accessory`. Each opens a small tray of 3D thumbnails.
+- Choosing an item swaps it at once, the character reacts, and the scene shifts to that item's vibe.
+- Drag to turn the character. Scroll or pinch to zoom, limited to full body through to torso.
+- A running outfit list shows each piece, size picker, price and total, with "Add fit to cart".
+- Two light modes: **Vibe** (coloured, moody) and **True colour** (neutral white light, plain backdrop). True colour is one tap away and is the default on product pages.
+- The outfit lives in the URL (`?top=slug&bottom=slug`), so any fit can be shared as a link.
+- "Randomise" builds a fit from pieces tagged with the same vibe.
+
+### Y2K art direction
+Aim for *early-2000s console menu meets club flyer*, not generic neon.
+- **Materials:** liquid chrome, frosted translucent plastic, glossy bubble shapes, brushed silver.
+- **Type:** one wide, heavy techno display face for the vibe name set huge behind the character; one plain grotesque for all shop text. Two families only. Check the web licence before adding a font.
+- **UI:** pill buttons, thin technical lines, tiny spec-sheet labels, crosshair and barcode details used sparingly.
+- **Sound:** optional menu blips. Off by default.
+- **Avoid:** purple-to-blue gradients, glassmorphism cards everywhere, glitch text on body copy, fake CRT filters over products.
+
+Each vibe is a theme applied to scene and UI together. Starter set, to be refined:
+
+| Vibe | Backdrop | Accent | Clothes it suits |
+|---|---|---|---|
+| `chrome` | silver-grey `#C9CED6` | ice blue `#8FD3FF` | metallics, moto jackets, wraparounds |
+| `bubble` | candy pink `#FF9FCB` | lime `#C6FF3D` | baby tees, velour, platform shoes |
+| `cyber` | near-black `#0B0D10` | acid green `#9DFF00` | baggy cargos, mesh, techwear |
+| `street` | washed denim `#6F8FB5` | orange `#FF6A1A` | baggy denim, jerseys, skate shoes |
+
+### The character
+- One androgynous mannequin with a **helmet or stylised headpiece and no face**. This avoids the uncanny valley, hides skin and hair work, and gives the brand a mascot.
+- The base look must be our own design. Default headwear is ours; sold headwear uses the `head` slot.
+- One body for v1. A second body roughly doubles garment fitting work, so it waits until Phase 5.
+
+## Idle system
+
+Five layers, combined every frame. Layers 1 and 2 are authored clips; 3 to 5 are code.
+
+| # | Layer | Behaviour |
+|---|---|---|
+| 1 | Base idle | Seamless 6–10 s loop: breathing, slow weight shift, small hand movement |
+| 2 | Fidgets | Every 8–20 s (random, never the same twice in a row): look at sleeve, adjust collar, roll shoulders, tap foot, crack neck. Crossfade 0.3–0.5 s in and out |
+| 3 | Gaze | Head, neck and upper spine follow the cursor with damping. Split about 60/25/15. Clamp the total to ±50° yaw and ±25° pitch |
+| 4 | Outfit reaction | On swap, play a clip for that slot: top → looks down at chest, shoes → lifts a foot, outer → shrugs it on |
+| 5 | Secondary motion | Spring bones on loose parts: hoodie strings, chains, wide hems, straps |
+
+Rules:
+- After 4 s without cursor movement, and always on touch, gaze drifts to slow random targets. It never locks dead ahead.
+- Gaze fades to about 20% during fidgets and reactions so the layers don't fight.
+- Rapid swaps interrupt the current reaction. Never queue them.
+- `prefers-reduced-motion`: keep breathing only. No gaze, fidgets, camera moves or background motion.
+- Pause rendering when the canvas is off-screen or the tab is hidden.
+
+Clip names: `idle_base`, `idle_fidget_*`, `react_top`, `react_outer`, `react_bottom`, `react_shoes`, `react_head`.
+
+## Tech stack
+
+| Part | Choice | Why |
+|---|---|---|
+| App | Next.js (App Router), TypeScript strict | Server-rendered product pages for search, API routes for webhooks |
+| 3D | Three.js, React Three Fiber, drei | Declarative scene that shares state with the UI |
+| State | Zustand | One outfit store read by both canvas and DOM |
+| Styling | Tailwind with CSS variables per vibe | Theme swap is one attribute on the root |
+| Data | Postgres with Drizzle | Products, variants, orders |
+| Payments | Stripe Checkout (hosted) | Card details never touch our server |
+| Models | GLB on a CDN | Cached, versioned by filename |
+| Tests | Vitest, Playwright | Logic, and the checkout path |
+
+Use current stable versions and pin them. Check that the React and React Three Fiber majors are compatible before upgrading either. Ask before adding a dependency that overlaps with one listed here.
+
+### Structure
+```
+src/
+  app/            routes: / (fit room), /shop, /p/[slug], /cart, /api
+  components/     shop and UI components (no three.js imports)
+  fitroom/        everything 3D, loaded with a dynamic import, client only
+    Avatar.tsx    rig, mixer, the single per-frame update
+    garments.ts   load, rebind, dispose
+    idle/         base, fidgets, gaze, reactions, springs
+    vibes.ts      lights, backdrop and CSS variables per vibe
+  lib/            db, stripe, pricing, supplier/
+  store/          outfit.ts, cart.ts
+assets-src/       .blend files (Git LFS), never shipped
+public/models/    avatar and garment GLBs
+scripts/          model optimise and validate
+```
+
+### Commands (create in Phase 0, keep these names)
+`pnpm dev` · `pnpm build` · `pnpm test` · `pnpm e2e` · `pnpm typecheck` · `pnpm lint` · `pnpm models:optimise` · `pnpm models:check`
+
+Run `typecheck`, `lint` and `test` before calling any task done.
+
+## 3D rules
+
+### One skeleton
+Every garment is weighted to the avatar's exact rig (same bone names and rest pose) and exported as its own GLB. At runtime, discard the garment's bones and point it at the avatar's:
+
+```ts
+// The exporter may drop or reorder joints, so match by NAME, never by index.
+const bones = garment.skeleton.bones.map((b) => {
+  const match = avatarBones.get(b.name);
+  if (!match) throw new Error(`Garment bone missing on avatar: ${b.name}`);
+  return match;
+});
+garment.bind(new THREE.Skeleton(bones, garment.skeleton.boneInverses), garment.bindMatrix);
+```
+
+Spring bones that exist only on a garment (strings, hems) are the exception: attach them under the matching avatar parent bone first, then rebind.
+
+### Known traps
+- `GLTFLoader` strips some characters from names (`mixamorig:Hips` becomes `mixamorigHips`). Rename bones cleanly in Blender instead.
+- Always pass `bindMatrix` to `bind()`. Leaving it out recalculates the bone inverses and distorts the garment.
+- Run the mixer, then gaze, then springs, in **one** `useFrame` in `Avatar.tsx`. If gaze runs before the mixer, the clip overwrites it.
+- A non-zero `useFrame` priority turns off automatic rendering in React Three Fiber. Leave it at 0.
+- Skinned meshes can vanish at screen edges because of stale bounds. Set `frustumCulled = false` on avatar and garments.
+- Dispose geometry, materials and textures when a garment leaves the cache. Keep about the last 8.
+- Load the new garment fully before removing the old one. The character is never undressed mid-swap.
+
+### Clipping
+- Split the body mesh into regions: `torso`, `upper_arms`, `forearms`, `hips`, `thighs`, `calves`, `feet`. Each garment lists the regions it `hides`.
+- Layer order from the skin out: top → outer. Tops need a slim variant or a shape key for wearing under `outer`.
+- Test every garment against all fidget and reaction clips, not just the rest pose.
+
+### Budgets
+| Item | Limit |
+|---|---|
+| Avatar | 35k triangles |
+| Garment | 15k triangles, 1 material, 1024 px textures (2048 for hero prints) |
+| Garment file | 1.5 MB after meshopt and KTX2 |
+| First 3D load | 5 MB including default outfit |
+| Frame rate | 60 fps on a laptop, 30+ on a mid-range phone |
+
+Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the scene is ready, and keep it if WebGL fails.
+
+## Garment pipeline
+
+**This is the project's bottleneck, not the code.** Suppliers give photos, not models, so every wearable item has to be made.
+
+1. **Pick** the product (see Sourcing) and order a sample.
+2. **Photograph** the sample front, back and details. Use our own photos in the shop too.
+3. **Block out** the shape. Either start from our own template library (tee, baby tee, hoodie, moto jacket, baggy jean, cargo, mini skirt) or run photos through an image-to-3D tool for a rough base.
+4. **Fit and clean** in Blender: conform to the avatar, retopologise, UV, transfer weights from the body, fix by hand.
+5. **Texture** from the sample photos. Match colour against the real item under neutral light.
+6. **Export**, then run `models:optimise` and `models:check` (bone names, triangle count, file size, material count).
+7. **Review** in the Fit Room: all clips, both light modes, next to the real photos.
+
+- Templates matter most. Ten good base shapes with new textures cover far more products than ten one-off sculpts.
+- AI-generated meshes are a starting point only. They usually arrive as one fused, unrigged surface with messy topology and an invented back.
+- Check the tool's commercial terms before use. Free tiers often restrict it.
+- Record hours per garment in `docs/garment-log.md`. That number decides how big the catalogue can be.
+
+**Two catalogue tiers:** `wearable` (full 3D, aim for 12–20 at launch) and `standard` (photos only). The UI labels which is which.
+
+## Sourcing and orders
+
+- Curate by hand. Every item needs a vibe tag, a consistent supplier history, size chart in centimetres, and a sample we have handled.
+- **No counterfeits.** Reject anything with a brand logo, character, team or band name, or a copied designer print. This is common in Y2K listings.
+- Launch with **manual fulfilment**: customer pays us, we place the AliExpress order, and paste tracking into the admin page.
+- Put everything supplier-related behind one interface in `lib/supplier/` (`getProduct`, `getStock`, `placeOrder`, `getTracking`) with a `manual` implementation first. The AliExpress Dropshipping API comes later as a second implementation.
+- API access needs an approved developer account and app, so apply early. Never scrape AliExpress as a workaround.
+- Refresh cost and stock daily. If cost rises past the margin floor or stock runs out, hide the item and flag it; never sell at a loss silently.
+
+### Data model
+```
+product   slug, name, vibes[], slot, tier, description, care, photos[], active
+variant   product_id, size, colour, price_aud, measurements_cm, supplier_sku, cost, stock_checked_at
+garment   product_id, colour, model_url, hides[], supports_under_outer
+order     stripe_id, status, address, items[], total_aud
+shipment  order_id, supplier_order_id, tracking, status
+```
+Status flow: `paid → ordered → shipped → delivered`, plus `cancelled` and `refunded`.
+
+Store money as integer cents. Calculate prices on the server from variant IDs and never trust a price from the client. Create orders only from verified Stripe webhooks, and make the handler safe to run twice.
+
+## Trading rules (Australia)
+
+Notes for building, not legal advice. Confirm with a professional before launch.
+- Australian Consumer Law applies to dropshippers. We are the seller, so faulty, wrong or missing items are ours to fix, whatever the supplier says.
+- Never write "no refunds" or similar. Change-of-mind returns are our choice; faults are not.
+- Show a realistic delivery range on the product page **and** at checkout, before payment. Say that items ship from overseas.
+- 3D views carry a short note: "Styled preview. Check photos and measurements for exact colour and fit."
+- No fake scarcity, countdowns, invented reviews or fake "was" prices.
+- Check before launch: ABN, GST registration, clothing care-label rules, privacy policy.
+
+## Accessibility
+- Every slot and item works by keyboard. Swaps are announced through a live region.
+- The outfit list is real HTML that describes the current fit, not just canvas pixels.
+- Text contrast meets WCAG AA in **every** vibe. `bubble` and `chrome` are the risky ones.
+
+## Phases
+
+| Phase | Build | Exit test |
+|---|---|---|
+| **0. Proof** | Project setup, avatar with base idle and gaze, 2 tops and 1 bottom made from real listings | Swapping works mid-animation with no visible clipping, and we know the hours per garment |
+| **1. Alive** | All 5 idle layers, slots, turn and zoom, 2 vibes, both light modes | Someone new watches for 60 s and doesn't call it stiff or looping |
+| **2. Shop** | Catalogue, product pages, cart, Stripe test mode, shareable fits, no-WebGL fallback | A full test purchase works on a phone with 3D disabled |
+| **3. Stock** | Samples, 12+ wearable items, own photos, all 4 vibes, policies | Every item reviewed against its sample |
+| **4. Launch** | Live payments, manual fulfilment admin, analytics, performance pass | 5 real orders delivered to people we know |
+| **5. Grow** | AliExpress API, second body, saved fits, more vibes | Only if Phase 4 numbers justify it |
+
+If Phase 0 shows garments take too long, cut the wearable catalogue. Do not lower quality or skip samples.
+
+**Not in v1:** body scanning, size prediction, uploading your own photo, real-time cloth simulation, accounts, multi-currency.
+
+## Open decisions
+Ask the owner; don't assume.
+- [ ] Brand name and domain
+- [ ] Helmet and mannequin design (needs concept sketches before modelling)
+- [ ] Which vibe leads the homepage
+- [ ] Target price range and minimum margin
+- [ ] Ship to Australia only at launch? (default: yes)
+- [ ] Who makes the garments: owner, a hired 3D artist, or a mix
+
+## How to work in this repo
+- Read the current phase first, and keep changes inside it.
+- For anything visual, run it and look at it on desktop and phone widths before calling it done.
+- No placeholder products, reviews or prices in anything that could deploy.
+- Keep secrets in environment variables, and list names only in `.env.example`.
+- When a decision here changes, edit this file in the same commit. Keep it short; move long detail to `docs/`.
