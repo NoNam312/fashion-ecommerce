@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
-import { AnimationMixer, Vector3, type BufferAttribute, type SkinnedMesh } from "three";
+import { AnimationMixer, Vector3, type Bone, type BufferAttribute, type Object3D, type SkinnedMesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, it } from "vitest";
-import { TEST_GARMENTS } from "@/lib/garments";
+import { TEST_GARMENTS, type Garment } from "@/lib/garments";
 import { attachToSkeleton } from "./garments";
 import { IDLE_SECONDS, breathAt, createBaseIdle } from "./idle/base";
 import { Gaze } from "./idle/gaze";
 import { Springs, loosen, swayed, type Sway } from "./idle/springs";
 import { createStandIn } from "./standIn";
+import { Reactions } from "./reactions";
 import { Turn } from "./turn";
 
 const FRAME = 1 / 60;
@@ -60,27 +61,61 @@ function pokes(top: Worn, trousers: Worn, middle: Vector3) {
 
 const tops = TEST_GARMENTS.filter(({ slot, slug }) => slot !== "bottom" && !slug.startsWith("test-"));
 
+const wear = async (group: Object3D, bones: ReadonlyMap<string, Bone>, url: string, slot: string, sway: Sway, from: number, to: number): Promise<Worn> => {
+  const model = attachToSkeleton(await read(url), bones);
+  group.add(model);
+  const mesh = model.children.find((child) => (child as SkinnedMesh).isSkinnedMesh) as SkinnedMesh;
+  loosen(mesh, slot, sway);
+  const { position, loose } = mesh.geometry.attributes as Record<string, BufferAttribute>;
+  const all = [...Array(position!.count).keys()];
+  const trunk = slot === "bottom" ? all : all.filter((i) => loose!.getX(i) > 0.5);
+  const hem = slot === "bottom" ? 0 : Math.min(...trunk.map((i) => position!.getY(i)));
+  return { mesh, sway, vertices: trunk.filter((i) => position!.getY(i) >= hem + from && position!.getY(i) <= hem + to) };
+};
+
+async function dressed(garment: Garment) {
+  const { bones, group } = createStandIn();
+  const springs = new Springs(bones);
+  const top = await wear(group, bones, garment.modelUrl, garment.slot, garment.slot === "outer" ? springs.outer : springs.top, 0, 0.04);
+  const trousers = await wear(group, bones, TEST_GARMENTS.find(({ slug }) => slug === TROUSERS)!.modelUrl, "bottom", springs.bottom, 0.65, 1.02);
+  const mixer = new AnimationMixer(group);
+  mixer.clipAction(createBaseIdle()).play();
+  return { bones, group, springs, top, trousers, mixer };
+}
+
+it.each(tops.map((top) => [top.slug, top] as const))(
+  "trousers stay inside the hem of %s while it reacts",
+  async (_, garment) => {
+    const { bones, group, springs, top, trousers, mixer } = await dressed(garment);
+    const gaze = new Gaze(bones, () => 0.5);
+    const reactions = new Reactions(() => 0.1);
+    const found: Record<string, number> = {};
+    // At different points in the idle sway, on both sides. The last few cut in on each other.
+    const order = [...Array(8).fill(["bottom", 3.7]), ["outer", 3], ["top", 3.3], ["bottom", 0.7], ["outer", 0.6], ["bottom", 4]] as const;
+    let clock = 0;
+    for (const [slot, seconds] of order) {
+      reactions.play(slot);
+      for (let frame = 0; frame < seconds * 60; frame++) {
+        gaze.undo();
+        reactions.undo();
+        mixer.update(FRAME);
+        reactions.apply(bones, FRAME);
+        gaze.lookAt(reactions.steer({ yaw: 0.2, pitch: 0 }));
+        gaze.apply(group, FRAME);
+        clock += FRAME;
+        springs.update(group, breathAt(clock % IDLE_SECONDS), FRAME);
+        if (frame % 6 === 0) found[slot] = Math.max(found[slot] ?? -Infinity, pokes(top, trousers, bones.get("hips")!.position));
+      }
+    }
+    for (const slot of ["bottom", "outer", "top"]) expect(found[slot], slot).toBeLessThan(2);
+  },
+  20_000,
+);
+
 it.each(tops.flatMap((top) => [0.5, 0.8].map((way) => [top.slug, way, top] as const)))(
   "trousers stay inside the hem of %s while it turns (%s)",
   async (_, way, garment) => {
-    const { bones, group } = createStandIn();
-    const springs = new Springs(bones);
-    const wear = async (url: string, slot: string, sway: Sway, from: number, to: number): Promise<Worn> => {
-      const model = attachToSkeleton(await read(url), bones);
-      group.add(model);
-      const mesh = model.children.find((child) => (child as SkinnedMesh).isSkinnedMesh) as SkinnedMesh;
-      loosen(mesh, slot, sway);
-      const { position, loose } = mesh.geometry.attributes as Record<string, BufferAttribute>;
-      const all = [...Array(position!.count).keys()];
-      const trunk = slot === "bottom" ? all : all.filter((i) => loose!.getX(i) > 0.5);
-      const hem = slot === "bottom" ? 0 : Math.min(...trunk.map((i) => position!.getY(i)));
-      return { mesh, sway, vertices: trunk.filter((i) => position!.getY(i) >= hem + from && position!.getY(i) <= hem + to) };
-    };
-    const top = await wear(garment.modelUrl, garment.slot, garment.slot === "outer" ? springs.outer : springs.top, 0, 0.04);
-    const trousers = await wear(TEST_GARMENTS.find(({ slug }) => slug === TROUSERS)!.modelUrl, "bottom", springs.bottom, 0.65, 1.02);
-
-    const mixer = new AnimationMixer(group);
-    mixer.clipAction(createBaseIdle()).play();
+    const { bones, group, springs, top, trousers, mixer } = await dressed(garment);
     const gaze = new Gaze(bones, () => 0.5);
     const turn = new Turn(() => way);
     let turned = 0;

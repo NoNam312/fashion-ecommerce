@@ -38,7 +38,7 @@ const TRAIL = 0.7;
 const TWIST_LIMIT = 0.6;
 const FASTEST = 5;
 
-const glide = (t: number) => {
+export const glide = (t: number) => {
   const x = clamp(t, 0, 1);
   return x * x * x * (x * (x * 6 - 15) + 10);
 };
@@ -46,11 +46,11 @@ const wrap = (angle: number) => MathUtils.euclideanModulo(angle + Math.PI, Math.
 
 const UP = new Vector3(0, 1, 0);
 const AHEAD = new Vector3(0, 0, 1);
-const about = (axis: "x" | "y" | "z", angle: number) =>
+export const about = (axis: "x" | "y" | "z", angle: number) =>
   new Quaternion().setFromAxisAngle(new Vector3(Number(axis === "x"), Number(axis === "y"), Number(axis === "z")), angle);
 
 /** Eases towards a moving target and keeps its speed when the target changes. */
-class Ease {
+export class Ease {
   speed = 0;
   constructor(public value = 0) {}
 
@@ -63,6 +63,49 @@ class Ease {
     this.speed = (this.speed - rate * pull) * decay;
     return this.value;
   }
+}
+
+type Side = "l" | "r";
+const legOf = (bones: ReadonlyMap<string, Bone>, side: Side) =>
+  [bones.get(`thigh_${side}`)!, bones.get(`calf_${side}`)!, bones.get(`foot_${side}`)!] as const;
+
+/** Where a foot is and which way it is turned, from the character's own point of view. */
+export function legNow(bones: ReadonlyMap<string, Bone>, side: Side) {
+  const hips = bones.get("hips")!;
+  const turn = hips.quaternion.clone();
+  const at = hips.position.clone();
+  for (const each of legOf(bones, side)) {
+    at.add(each.position.clone().applyQuaternion(turn));
+    turn.multiply(each.quaternion);
+  }
+  return { at, turn };
+}
+
+/** Bends a leg so its foot ends up at `ankle`, turned like `sole`, wherever the hips are. `away` is how far the toes point from the hips. */
+export function bendLeg(bones: ReadonlyMap<string, Bone>, side: Side, ankle: Vector3, sole: Quaternion, away = 0) {
+  const hips = bones.get("hips")!;
+  const [thigh, calf, foot] = legOf(bones, side);
+  const hip = thigh.position.clone().applyQuaternion(hips.quaternion).add(hips.position);
+  const toFoot = ankle.sub(hip);
+  const [a, b] = [calf.position.length(), foot.position.length()];
+  const distance = Math.min(toFoot.length(), (a + b) * 0.99999);
+  toFoot.normalize();
+  // The knee points between the hips and the toes, and the leg twists mostly below it: turning the thigh swings the seat of the trousers out.
+  const forward = AHEAD.clone().applyAxisAngle(UP, away * 0.4);
+  forward.addScaledVector(toFoot, -forward.dot(toFoot)).normalize();
+  const along = (a * a - b * b + distance * distance) / (2 * distance);
+  const knee = toFoot.clone().multiplyScalar(along).addScaledVector(forward, Math.sqrt(Math.max(0, a * a - along * along)));
+  const shin = toFoot.multiplyScalar(distance).sub(knee);
+  const aim = (rest: Vector3, to: Vector3, yaw: number) => {
+    const twist = about("y", yaw);
+    const from = rest.clone().applyQuaternion(twist).normalize();
+    return new Quaternion().setFromUnitVectors(from, to.clone().normalize()).multiply(twist);
+  };
+  const thighTurn = aim(calf.position, knee, away * 0.08);
+  const calfTurn = aim(foot.position, shin, away * 0.55);
+  thigh.quaternion.copy(hips.quaternion).invert().multiply(thighTurn);
+  calf.quaternion.copy(thighTurn).invert().multiply(calfTurn);
+  foot.quaternion.copy(calfTurn).invert().multiply(sole);
 }
 
 type Foot = {
@@ -323,16 +366,7 @@ export class Turn {
     this.hipsBefore.copy(hips.position);
 
     // Where the clip has the feet, before the hips move.
-    const planted = this.feet.map(({ side }) => {
-      const [thigh, calf, foot] = [bone(`thigh_${side}`), bone(`calf_${side}`), bone(`foot_${side}`)];
-      const turn = hips.quaternion.clone();
-      const at = hips.position.clone();
-      for (const each of [thigh, calf, foot]) {
-        at.add(each.position.clone().applyQuaternion(turn));
-        turn.multiply(each.quaternion);
-      }
-      return { at, turn };
-    });
+    const planted = this.feet.map(({ side }) => legNow(bones, side));
 
     const sway = clamp(1 - this.busy.value, 0, 1);
     hips.position.x *= sway;
@@ -353,8 +387,6 @@ export class Turn {
 
   /** Bends one leg so its foot is where it stands on the floor, whatever the hips are doing. */
   private reach(bones: ReadonlyMap<string, Bone>, { side, angle, lift, step }: Foot, clip: { at: Vector3; turn: Quaternion }) {
-    const hips = bones.get("hips")!;
-    const [thigh, calf, foot] = [bones.get(`thigh_${side}`)!, bones.get(`calf_${side}`)!, bones.get(`foot_${side}`)!];
     const away = angle - this.heading;
     const part = step ? step.time / step.length : 0;
     const ankle = clip.at.clone().applyAxisAngle(UP, away);
@@ -363,26 +395,6 @@ export class Turn {
     const roll = step ? ((14 * step.height) * Math.sin(2 * Math.PI * part)) / 2 : 0;
     const sole = about("y", away).multiply(about("x", roll)).multiply(clip.turn);
 
-    const hip = thigh.position.clone().applyQuaternion(hips.quaternion).add(hips.position);
-    const toFoot = ankle.sub(hip);
-    const [a, b] = [calf.position.length(), foot.position.length()];
-    const distance = Math.min(toFoot.length(), (a + b) * 0.99999);
-    toFoot.normalize();
-    // The knee points between the hips and the toes, and the leg twists mostly below it: turning the thigh swings the seat of the trousers out.
-    const forward = AHEAD.clone().applyAxisAngle(UP, away * 0.4);
-    forward.addScaledVector(toFoot, -forward.dot(toFoot)).normalize();
-    const along = (a * a - b * b + distance * distance) / (2 * distance);
-    const knee = toFoot.clone().multiplyScalar(along).addScaledVector(forward, Math.sqrt(Math.max(0, a * a - along * along)));
-    const shin = toFoot.multiplyScalar(distance).sub(knee);
-    const aim = (rest: Vector3, to: Vector3, yaw: number) => {
-      const twist = about("y", yaw);
-      const from = rest.clone().applyQuaternion(twist).normalize();
-      return new Quaternion().setFromUnitVectors(from, to.clone().normalize()).multiply(twist);
-    };
-    const thighTurn = aim(calf.position, knee, away * 0.08);
-    const calfTurn = aim(foot.position, shin, away * 0.55);
-    thigh.quaternion.copy(hips.quaternion).invert().multiply(thighTurn);
-    calf.quaternion.copy(thighTurn).invert().multiply(calfTurn);
-    foot.quaternion.copy(calfTurn).invert().multiply(sole);
+    bendLeg(bones, side, ankle, sole, away);
   }
 }

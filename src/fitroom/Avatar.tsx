@@ -10,6 +10,7 @@ import type { Garment } from "@/lib/garments";
 import { SLOTS, useOutfit, type Outfit } from "@/store/outfit";
 import { Wardrobe } from "./garments";
 import type { Finish } from "./helmet";
+import { Reactions } from "./reactions";
 import { createStandIn } from "./standIn";
 import { createStudio } from "./studio";
 import type { Turn } from "./turn";
@@ -31,7 +32,7 @@ type Props = {
   onDressed: () => void;
 };
 
-/** Owns the rig and the single per-frame update: mixer, then turn, then gaze, then springs. */
+/** Owns the rig and the single per-frame update: mixer, then reactions, turn, gaze and springs. */
 export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Props) {
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
@@ -49,6 +50,7 @@ export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Pro
       still: mixer.clipAction(createBaseIdle({ still: true })),
       gaze: new Gaze(figure.bones),
       springs: new Springs(figure.bones),
+      reactions: new Reactions(),
       /** The way to the cursor. Without one, a little to the side, because it never stares dead ahead. */
       cursor: { yaw: 0.2, pitch: 0.03 } as Angles,
     };
@@ -79,10 +81,16 @@ export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Pro
       Promise.all(SLOTS.map((slot) => wardrobe.wear(slot, garments.find((garment) => garment.slug === outfit[slot]))));
 
     let gone = false;
+    let dressed = false;
     void dress(useOutfit.getState().outfit).then(() => {
-      if (!gone) onDressed();
+      if (gone) return;
+      dressed = true;
+      onDressed();
     });
     const stop = useOutfit.subscribe((state, before) => {
+      // React as the piece appears, not when it is chosen: it may still have to load.
+      const on = SLOTS.find((slot) => state.status[slot] === "worn" && before.status[slot] === "loading");
+      if (dressed && on) rig.reactions.play(on, !turn.turning);
       if (state.outfit === before.outfit) return;
       turn.hold(SETTLE_SECONDS);
       void dress(state.outfit);
@@ -136,7 +144,7 @@ export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Pro
       // It can't see a cursor behind its back.
       const seen = MathUtils.smoothstep(Math.cos(turn.heading), -0.3, 0.4);
       Object.assign(rig.cursor, { yaw: yaw * seen, pitch: pitch * seen });
-      if (turn.attention === 1) rig.gaze.lookAt(rig.cursor);
+      if (turn.attention === 1 && !rig.reactions.playing) rig.gaze.lookAt(rig.cursor);
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => window.removeEventListener("pointermove", onMove);
@@ -146,15 +154,18 @@ export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Pro
     const dt = Math.min(delta, LONGEST_STEP);
     rig.gaze.undo();
     turn.undo(rig.figure.bones);
-    if (Object.values(useOutfit.getState().status).includes("loading")) turn.hold(SETTLE_SECONDS);
+    rig.reactions.undo();
+    if (rig.reactions.playing || Object.values(useOutfit.getState().status).includes("loading")) turn.hold(SETTLE_SECONDS);
     rig.mixer.update(dt);
+    rig.reactions.apply(rig.figure.bones, dt, reducedMotion);
     turn.apply(rig.figure.group, rig.figure.bones, dt, reducedMotion);
-    if (turn.attention < 1) {
+    if (turn.attention < 1 || rig.reactions.playing) {
       const { yaw, pitch } = turn.look;
-      rig.gaze.lookAt({
+      const look = {
         yaw: MathUtils.lerp(yaw, rig.cursor.yaw, turn.attention),
         pitch: MathUtils.lerp(pitch, rig.cursor.pitch, turn.attention),
-      });
+      };
+      rig.gaze.lookAt(rig.reactions.steer(look));
     }
     if (!reducedMotion) rig.gaze.apply(rig.figure.group, dt);
     const breath = breathAt((reducedMotion ? rig.still : rig.full).time);
