@@ -5,10 +5,12 @@ import { chromium } from "@playwright/test";
 const url = process.argv[2] ?? "http://localhost:3000";
 const browser = await chromium.launch({ channel: "chrome" });
 try {
-  const page = await browser.newPage({ viewport: { width: 700, height: 1000 }, deviceScaleFactor: 1.5 });
+  const page = await browser.newPage({ viewport: { width: 700, height: 1000 }, deviceScaleFactor: 1.5, reducedMotion: "reduce" });
   await page.goto(url);
   const stage = page.locator("[data-stage=live]");
   await stage.waitFor({ timeout: 30_000 });
+  // Test garments must not end up in the still image.
+  for (const none of await page.getByRole("radio", { name: "None" }).all()) await none.check({ force: true });
   await page.addStyleTag({
     content: `html, body { background: transparent !important; }
       body * { visibility: hidden; }

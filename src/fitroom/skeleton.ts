@@ -18,11 +18,11 @@ const CENTRE: Joint[] = [
 
 const LEFT: Joint[] = [
   { name: "shoulder_l", parent: "chest", at: [0.03, 1.44, 0] },
-  { name: "upper_arm_l", parent: "shoulder_l", at: [0.166, 1.41, 0] },
-  { name: "forearm_l", parent: "upper_arm_l", at: [0.364, 1.212, 0] },
-  { name: "hand_l", parent: "forearm_l", at: [0.541, 1.035, 0] },
-  { name: "fingers_l", parent: "hand_l", at: [0.605, 0.971, 0] },
-  { name: "thumb_l", parent: "hand_l", at: [0.562, 1.014, 0.03] },
+  { name: "upper_arm_l", parent: "shoulder_l", at: [0.166, 1.394, 0] },
+  { name: "forearm_l", parent: "upper_arm_l", at: [0.364, 1.196, 0] },
+  { name: "hand_l", parent: "forearm_l", at: [0.541, 1.019, 0] },
+  { name: "fingers_l", parent: "hand_l", at: [0.605, 0.955, 0] },
+  { name: "thumb_l", parent: "hand_l", at: [0.562, 0.998, 0.03] },
   { name: "thigh_l", parent: "hips", at: [0.095, 0.92, 0] },
   { name: "calf_l", parent: "thigh_l", at: [0.103, 0.5, 0] },
   { name: "foot_l", parent: "calf_l", at: [0.11, 0.085, 0] },

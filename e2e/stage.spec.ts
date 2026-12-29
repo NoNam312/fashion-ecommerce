@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const stage = (page: Page) => page.getByRole("img", { name: /mannequin/i });
+const stage = (page: Page) => page.getByRole("img", { name: /biker helmet/i });
 
 test.describe("with WebGL", () => {
   test("the live figure replaces the still image", async ({ page }) => {

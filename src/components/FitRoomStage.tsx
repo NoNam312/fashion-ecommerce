@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Component, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { Garment } from "@/lib/garments";
 import poster from "../../public/fit-room-poster.png";
 
 const Scene = dynamic(() => import("@/fitroom/Scene"), { ssr: false });
@@ -42,14 +43,14 @@ class SceneBoundary extends Component<{ onError: () => void; children: ReactNode
   }
 }
 
-export function FitRoomStage() {
+export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
   const canRender = useSyncExternalStore(neverChanges, hasWebGL, () => false);
   const [live, setLive] = useState(false);
 
   return (
     <div
       role="img"
-      aria-label="A plain grey mannequin standing and facing you"
+      aria-label="A figure in a full-face biker helmet and dark undersuit, standing and facing you"
       data-stage={live ? "live" : "poster"}
       className="relative size-full overflow-hidden"
     >
@@ -63,7 +64,7 @@ export function FitRoomStage() {
       {canRender && (
         <div className={`absolute inset-0 ${live ? "" : "invisible"}`}>
           <SceneBoundary onError={() => setLive(false)}>
-            <Scene onReady={() => setLive(true)} onLost={() => setLive(false)} />
+            <Scene garments={garments} onReady={() => setLive(true)} onLost={() => setLive(false)} />
           </SceneBoundary>
         </div>
       )}
