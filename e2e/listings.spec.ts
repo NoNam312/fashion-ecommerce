@@ -29,6 +29,11 @@ test("the character stays on screen and puts on the piece you choose", async ({ 
   await expect(wear).toHaveCSS("opacity", "1");
   await wear.click();
   await expect(wear).toHaveText("Take off");
+  if (!isMobile) {
+    // Moving away hides it again, even straight after a click.
+    await card(page, "Photo-only hoodie").hover();
+    await expect(wear).toHaveCSS("opacity", "0");
+  }
   await expect(card(page, "Photo-only hoodie").getByRole("button")).toHaveCount(0);
   await wear.click();
   await expect(wear).toHaveText("Wear");

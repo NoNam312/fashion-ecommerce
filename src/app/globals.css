@@ -137,9 +137,9 @@ body {
   outline-offset: 3px;
 }
 
-/* With a mouse, "Wear" comes up as you point at a piece. On touch it is always there. */
+/* With a mouse, the button shows only while you point at the piece (or tab to it). Touch has no pointing, so there it stays. */
 @media (hover: hover) {
-  .listing-card:not(:hover, :focus-within) .listing-wear:not([data-worn]) {
+  .listing-card:not(:hover, :has(:focus-visible)) .listing-wear {
     opacity: 0;
   }
 
@@ -150,7 +150,7 @@ body {
         translate 0.4s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    .listing-card:not(:hover, :focus-within) .listing-wear:not([data-worn]) {
+    .listing-card:not(:hover, :has(:focus-visible)) .listing-wear {
       translate: -50% 0.6rem;
     }
   }
