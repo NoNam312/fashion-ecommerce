@@ -121,6 +121,9 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
         .sub(camera.position);
       const distance = (head.z + CURSOR_DISTANCE - camera.position.z) / target.z;
       target.multiplyScalar(distance).add(camera.position);
+      // The angles are from where the character faces, which turns as the page scrolls.
+      rig.figure.group.worldToLocal(head);
+      rig.figure.group.worldToLocal(target);
       rig.gaze.lookAt(anglesTowards(head, target));
     };
     window.addEventListener("pointermove", onMove, { passive: true });

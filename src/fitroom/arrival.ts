@@ -19,6 +19,7 @@ export class Arrival {
   private time = 0;
   private started = false;
   private distance = 1;
+  private along = 0;
 
   /** How far right of its place the character starts, in metres: just off screen. */
   startFrom(distance: number) {
@@ -32,9 +33,14 @@ export class Arrival {
     if (skip) this.time = SHADOW_TO;
   }
 
+  /** 0 on the opening screen, 1 once the pieces fill it. The character turns to them and its shadow slips behind it. */
+  scroll(along: number) {
+    this.along = along;
+  }
+
   step(dt: number) {
     if (this.started) this.time = Math.min(this.time + dt, SHADOW_TO);
-    this.shadow.value = glide(part(this.time, SHADOW_FROM, SHADOW_TO));
+    this.shadow.value = glide(part(this.time, SHADOW_FROM, SHADOW_TO)) * (1 - this.along);
   }
 
   get x() {
@@ -42,6 +48,6 @@ export class Arrival {
   }
 
   get turn() {
-    return -0.9 * (1 - glide(part(this.time, 0, TURN)));
+    return -0.9 * (1 - glide(part(this.time, 0, TURN))) - 0.3 * this.along;
   }
 }

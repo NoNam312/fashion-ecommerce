@@ -23,4 +23,4 @@ The long sleeve (`tribal-long-sleeve`) and jeans (`faded-baggy-jeans`) follow Al
 1. **Shape and skinning**, in plain fabric: approved.
 2. **Fabric:** colour, print, stitching and surface maps painted onto the approved shapes by `scripts/drape/paint.js`: approved. The colour and normal maps are about 2048 px, over the usual 1024. To repaint without draping again, add `--redress`.
 3. **Movement** of loose cloth, in `src/fitroom/idle/springs.ts`: hems, sleeves and trouser legs trail the body and settle, and the chest swells with each breath: approved.
-4. **Lighting**, in `src/fitroom/Lights.tsx`: white three-point light with a soft all-round fill, dark patches under the shoes, and shading under an overlapping hem. True colour (neutral, the default) and Studio (ACES Filmic, deeper contrast): approved. The coloured vibe lights come in Phase 1.
+4. **Lighting**, in `src/fitroom/Lights.tsx`: white three-point light with a soft all-round fill, dark patches under the shoes, and shading under an overlapping hem. Studio (ACES Filmic, deeper contrast, the default) and True colour (neutral): approved. The coloured vibe lights come in Phase 1.

@@ -27,14 +27,40 @@ body {
  * the still image's box (see Framing in Scene.tsx), so these numbers are the only place the figure's
  * position is set.
  */
-.opening {
+.fit-room {
   --pad: clamp(1.25rem, 2.5vw, 3rem);
   --name: min(28.5vw, 50svh);
   --name-top: calc(100svh - var(--pad) - 1.53 * var(--name));
   /* Against the right edge, but on a very wide screen never so far that it leaves the name behind. */
   --figure-x: min(100vw - var(--pad) - 19svh, var(--pad) + 3.3 * var(--name));
   --figure-height: 100svh;
+}
+
+.opening {
+  position: relative;
   height: 100svh;
+}
+
+/* The character's layer covers the page without taking clicks. Once it is live it stays put while the page scrolls. */
+.fit-room-track {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+
+/* React Three Fiber turns clicks back on for its own wrapper, so this has to win. */
+.fit-room-track,
+.fit-room-track * {
+  pointer-events: none !important;
+}
+
+.fit-room-stage {
+  height: 100svh;
+}
+
+.fit-room-stage:has([data-stage="live"]) {
+  position: sticky;
+  top: 0;
 }
 
 .opening-name {
@@ -47,7 +73,9 @@ body {
   letter-spacing: -0.02em;
 }
 
-.opening-figure {
+/* Where the character stands beside the pieces. On a wide screen, exactly where it already is. */
+.opening-figure,
+.listing-figure {
   position: absolute;
   bottom: 0;
   left: var(--figure-x);
@@ -57,12 +85,118 @@ body {
   translate: -50% 0;
 }
 
+.listing {
+  position: relative;
+  padding: 0 calc(var(--pad) + 40svh) 8rem var(--pad);
+}
+
+.listing-body {
+  padding-top: 14svh;
+}
+
+.listing-title {
+  font-size: clamp(2.75rem, 6vw, 6rem);
+  font-weight: 350;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+}
+
+.listing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 40vw), 1fr));
+  gap: 3.5rem 1.5rem;
+  margin-top: 4rem;
+}
+
+.listing-photo {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.listing-wear {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 50%;
+  min-width: 7rem;
+  padding: 0.7rem 1.4rem;
+  translate: -50% 0;
+  cursor: pointer;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--backdrop);
+}
+
+.listing-wear[data-worn] {
+  background: var(--backdrop);
+  color: var(--ink);
+}
+
+.listing-wear:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* With a mouse, "Wear" comes up as you point at a piece. On touch it is always there. */
+@media (hover: hover) {
+  .listing-card:not(:hover, :focus-within) .listing-wear:not([data-worn]) {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .listing-wear {
+      transition:
+        opacity 0.25s ease-out,
+        translate 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .listing-card:not(:hover, :focus-within) .listing-wear:not([data-worn]) {
+      translate: -50% 0.6rem;
+    }
+  }
+}
+
 @media (max-aspect-ratio: 1/1) {
-  .opening {
+  .fit-room {
     --name: min(calc((100vw - 2 * var(--pad)) / 2.97), 27svh);
     --name-top: calc(var(--pad) + 2.6rem + 0.08 * var(--name));
     --figure-x: calc(100vw - 0.17 * var(--figure-height));
     --figure-height: calc(100svh - var(--name-top) - 0.98 * var(--name));
+    --stand: 44svh;
+  }
+
+  .listing {
+    padding: 0 0 6rem;
+  }
+
+  .fit-room:has([data-stage="live"]) .listing-stand {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: var(--stand);
+    border-bottom: 1px solid var(--line);
+    background: var(--backdrop);
+  }
+
+  .listing-body {
+    padding: 3rem var(--pad) 0;
+  }
+
+  .listing-grid {
+    gap: 2.5rem 1rem;
+    margin-top: 2.5rem;
+  }
+
+  /* Tabbing to a button never leaves it hidden behind the character. */
+  .listing-wear {
+    scroll-margin-top: calc(var(--stand) + 1rem);
+  }
+
+  .listing-figure {
+    top: 0;
+    bottom: auto;
+    left: 50%;
+    height: calc(1.02 * var(--stand));
   }
 }
 

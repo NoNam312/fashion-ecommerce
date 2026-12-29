@@ -27,7 +27,7 @@ Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Upda
 - Choosing an item swaps it at once, the character reacts, and the scene shifts to that item's vibe.
 - Drag to turn the character. Scroll or pinch to zoom, limited to full body through to torso.
 - A running outfit list shows each piece, size picker, price and total, with "Add fit to cart".
-- Two light modes: **Vibe** (coloured, moody) and **True colour** (neutral white light, plain backdrop). True colour is one tap away and is the default on product pages.
+- The fit room opens in **Studio** light (white, deeper contrast). **Vibe** (coloured, moody) comes in Phase 1. **True colour** (neutral white light, plain backdrop) is one tap away and is the default on product pages.
 - The outfit lives in the URL (`?top=slug&bottom=slug`), so any fit can be shared as a link.
 - "Randomise" builds a fit from pieces tagged with the same vibe.
 

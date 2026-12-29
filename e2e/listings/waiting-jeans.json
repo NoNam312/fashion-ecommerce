@@ -1,0 +1,18 @@
+{
+  "slug": "waiting-jeans",
+  "name": "Waiting jeans",
+  "slot": "bottom",
+  "status": "found",
+  "sizes": [
+    "S",
+    "M",
+    "L"
+  ],
+  "source": {
+    "url": "https://supplier.test/secret"
+  },
+  "costCents": 4321,
+  "photos": {
+    "main": "public/fit-room-poster.png"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "slug": "photo-only-hoodie",
+  "name": "Photo-only hoodie",
+  "slot": "outer",
+  "status": "approved",
+  "sizes": [
+    "S",
+    "M",
+    "L"
+  ],
+  "source": {
+    "url": "https://supplier.test/secret"
+  },
+  "costCents": 4321,
+  "photos": {
+    "main": "public/fit-room-poster.png"
+  }
+}

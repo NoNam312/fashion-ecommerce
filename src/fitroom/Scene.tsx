@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Group, PerspectiveCamera } from "three";
+import { MathUtils, type Group, type PerspectiveCamera } from "three";
 import type { Garment } from "@/lib/garments";
 import { Arrival } from "./arrival";
 import { Avatar } from "./Avatar";
@@ -62,26 +62,53 @@ function Resume({ running }: { running: boolean }) {
   return null;
 }
 
+type Box = { left: number; top: number; width: number; height: number };
+
 /**
- * Lines the 3D figure up with the still image, which the page places with CSS. The canvas fills the whole
- * screen so shadows are never cut off, and shifting the view (not the figure) keeps the perspective straight.
+ * Lines the 3D figure up with boxes the page places with CSS: the still image on the opening screen, then a second
+ * one beside the pieces, moving between them as the page scrolls. The canvas fills the whole screen so shadows are
+ * never cut off, and shifting the view (not the figure) keeps the perspective straight.
  */
-function Framing({ arrival }: { arrival: Arrival }) {
+function Framing({ arrival, reducedMotion }: { arrival: Arrival; reducedMotion: boolean }) {
   const size = useThree((state) => state.size);
   const get = useThree((state) => state.get);
-  useLayoutEffect(() => {
-    const { camera, gl, invalidate } = get();
-    const still = gl.domElement.closest("[data-stage]")?.querySelector("[data-figure]");
-    if (!still || !size.width) return;
-    const box = still.getBoundingClientRect();
-    const view = gl.domElement.getBoundingClientRect();
+  const boxes = useRef<[Box, Box]>(undefined);
+  const shown = useRef(-1);
+
+  const frame = useCallback(() => {
+    if (!boxes.current) return;
+    const { camera, size } = get();
+    const scrolled = MathUtils.smoothstep(window.scrollY / size.height, 0.05, 0.95);
+    // With reduced motion the character changes place in one step instead of travelling.
+    const along = reducedMotion ? Math.round(scrolled) : scrolled;
+    if (along === shown.current) return;
+    shown.current = along;
+    const [from, to] = boxes.current;
+    const at = (key: keyof Box) => MathUtils.lerp(from[key], to[key], along);
     const lens = camera as PerspectiveCamera;
-    lens.aspect = box.width / box.height;
-    lens.setViewOffset(box.width, box.height, view.left - box.left, view.top - box.top, size.width, size.height);
+    lens.aspect = from.width / from.height;
+    lens.setViewOffset(at("width"), at("height"), -at("left"), -at("top"), size.width, size.height);
+    arrival.scroll(along);
+  }, [get, arrival, reducedMotion]);
+
+  useLayoutEffect(() => {
+    const { gl, invalidate } = get();
+    const stage = gl.domElement.closest("[data-stage]");
+    const view = gl.domElement.getBoundingClientRect();
+    const [opening, listing] = ["[data-figure]", "[data-figure-listing]"].map((name) => {
+      const box = stage?.querySelector(name)?.getBoundingClientRect();
+      return box && { left: box.left - view.left, top: box.top - view.top, width: box.width, height: box.height };
+    });
+    if (!opening || !listing || !size.width) return;
+    boxes.current = [opening, listing];
+    shown.current = -1;
     // Half the figure's width past the right edge. The figure is about 2.17 m from top to bottom of the box.
-    arrival.startFrom(((view.right - (box.left + box.right) / 2) / box.height) * 2.17 + 0.5);
+    arrival.startFrom(((size.width - (opening.left + opening.width / 2)) / opening.height) * 2.17 + 0.5);
+    frame();
     invalidate();
-  }, [get, size, arrival]);
+  }, [get, size, arrival, frame]);
+
+  useFrame(frame);
   return null;
 }
 
@@ -116,7 +143,7 @@ export default function Scene({ garments, onReady, onLost }: Props) {
           });
         }}
       >
-        <Framing arrival={arrival} />
+        <Framing arrival={arrival} reducedMotion={reducedMotion} />
         <Stage arrival={arrival} lights={<Lights detail={maxPixelRatio === 2 ? 2048 : 1024} arrival={arrival} />}>
           <Avatar reducedMotion={reducedMotion} finish={finish} garments={garments} onDressed={onDressed} />
         </Stage>

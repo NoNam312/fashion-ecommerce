@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Component, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Garment } from "@/lib/garments";
+import { useStage } from "@/store/stage";
 import poster from "../../public/fit-room-poster.png";
 
 const Scene = dynamic(() => import("@/fitroom/Scene"), { ssr: false });
@@ -45,7 +46,7 @@ class SceneBoundary extends Component<{ onError: () => void; children: ReactNode
 
 export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
   const canRender = useSyncExternalStore(neverChanges, hasWebGL, () => undefined);
-  const [live, setLive] = useState(false);
+  const { live, setLive } = useStage();
   const [lost, setLost] = useState<"failed" | "context">();
   // The still image waits while the 3D has a chance to make its entrance. See `.opening-still` in globals.css.
   const still = lost === "context" ? "shown" : lost || canRender === false ? "arrive" : "wait";
@@ -67,20 +68,23 @@ export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
           className={`opening-still size-full ${live ? "invisible" : ""}`}
         />
       </div>
+      <div data-figure-listing className="listing-figure" />
       {canRender && (
         <div className={`absolute inset-0 ${live ? "" : "invisible"}`}>
-          <SceneBoundary 
+          <SceneBoundary
             onError={() => {
               setLost("failed");
               setLive(false);
             }}
           >
-            <Scene garments={garments} onReady={() => setLive(true)} 
+            <Scene
+              garments={garments}
+              onReady={() => setLive(true)}
               onLost={() => {
                 setLost("context");
                 setLive(false);
               }}
-             />
+            />
           </SceneBoundary>
         </div>
       )}
