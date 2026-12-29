@@ -183,6 +183,7 @@ Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the sce
 - **Menswear first.** Womenswear comes later.
 - The look is Y2K streetwear, not motorcycle wear. The helmet is only the character's identity, so never pick clothes to match it.
 - Pick pieces that suit our vibes first, then model them for the character. Model from real listings and samples, never from imagination.
+- **Main image: the garment alone on a plain white background**, no model, props or text. Prefer listings that have one, and shoot our own main photos the same way, so the whole shop matches. Worn, back and detail photos come after it.
 - Supplier photos are modelling reference only. Keep them in `references/`, which git ignores.
 - A sample is **one unit per item**, for checking quality, colour and measurements and taking our own photos. It is not stock.
 - Curate by hand. Every item needs a vibe tag, a consistent supplier history, size chart in centimetres, and a sample we have handled.
