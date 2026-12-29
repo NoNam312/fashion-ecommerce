@@ -5,11 +5,13 @@ const status = (page: Page) => page.getByRole("status");
 async function open(page: Page) {
   await page.goto("/");
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live", { timeout: 20_000 });
+  await page.getByText("Test clothes", { exact: true }).click();
 }
 
 test("starts dressed and swaps with the keyboard", async ({ page }) => {
   await open(page);
-  await expect(status(page)).toHaveText("Top: wearing Tribal long sleeve. Bottom: wearing Faded baggy jeans.");
+  await expect(status(page)).toContainText("Top: wearing Tribal long sleeve.");
+  await expect(status(page)).toContainText("Bottom: wearing Faded baggy jeans.");
   await page.getByRole("radio", { name: "Tribal long sleeve" }).focus();
   await page.keyboard.press("ArrowLeft");
   await expect(status(page)).toContainText("Top: wearing Test tee.");
@@ -35,13 +37,13 @@ test("a failed load says so and can be tried again", async ({ page }) => {
   await expect(status(page)).toContainText("Bottom: wearing Test shorts.");
 });
 
-test("starts in true colour, and the light can be changed", async ({ page }) => {
+test("starts in studio light, and true colour can be chosen", async ({ page }) => {
   await open(page);
-  await expect(page.getByRole("radio", { name: "True colour" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Studio" })).toBeChecked();
   const canvas = page.locator("canvas");
   const before = await canvas.screenshot();
-  await page.getByText("Studio", { exact: true }).click();
-  await expect(page.getByRole("radio", { name: "Studio" })).toBeChecked();
+  await page.getByText("True colour", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: "True colour" })).toBeChecked();
   await page.waitForTimeout(300);
   expect((await canvas.screenshot()).equals(before)).toBe(false);
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live");

@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
-/* Neutral base. Each vibe overrides these variables from Phase 1. */
+/* White base. Each vibe overrides these variables from Phase 1. */
 :root {
-  --backdrop: #e4e6e9;
-  --ink: #15171a;
-  --ink-muted: #4c5157;
+  --backdrop: #ffffff;
+  --ink: #111214;
+  --ink-muted: #55595f;
   --line: #a4a9af;
 }
 
@@ -13,10 +13,112 @@
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-line: var(--line);
-  --font-sans: Arial, Helvetica, sans-serif;
+  --font-sans: var(--font-text), Arial, Helvetica, sans-serif;
+  --font-display: var(--font-name), "Times New Roman", serif;
 }
 
 body {
   background: var(--backdrop);
   color: var(--ink);
+}
+
+/*
+ * Opening screen. The figure stands at the right and overlaps the end of the name. The 3D camera copies
+ * the still image's box (see Framing in Scene.tsx), so these numbers are the only place the figure's
+ * position is set.
+ */
+.opening {
+  --pad: clamp(1.25rem, 2.5vw, 3rem);
+  --name: min(28.5vw, 50svh);
+  --name-top: calc(100svh - var(--pad) - 1.53 * var(--name));
+  /* Against the right edge, but on a very wide screen never so far that it leaves the name behind. */
+  --figure-x: min(100vw - var(--pad) - 19svh, var(--pad) + 3.3 * var(--name));
+  --figure-height: 100svh;
+  height: 100svh;
+}
+
+.opening-name {
+  position: absolute;
+  top: var(--name-top);
+  left: calc(var(--pad) - 0.03 * var(--name));
+  font-size: var(--name);
+  font-weight: 350;
+  line-height: 0.8;
+  letter-spacing: -0.02em;
+}
+
+.opening-figure {
+  position: absolute;
+  bottom: 0;
+  left: var(--figure-x);
+  height: var(--figure-height);
+  aspect-ratio: 7 / 5;
+  max-width: none;
+  translate: -50% 0;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .opening {
+    --name: min(calc((100vw - 2 * var(--pad)) / 2.97), 27svh);
+    --name-top: calc(var(--pad) + 2.6rem + 0.08 * var(--name));
+    --figure-x: calc(100vw - 0.17 * var(--figure-height));
+    --figure-height: calc(100svh - var(--name-top) - 0.98 * var(--name));
+  }
+}
+
+/*
+ * Entrance. The letters rise from the ground line one after another, then the character arrives (arrival.ts).
+ * The name needs no JavaScript. With reduced motion everything is simply there.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .opening-word {
+    /* The clean edge is just under the baseline, so it needs changing if the name ever has a g, p or y. */
+    clip-path: inset(-0.3em -0.3em 0.135em -0.1em);
+  }
+
+  .opening-letter {
+    animation: letter-rise 1.15s cubic-bezier(0.16, 1, 0.3, 1) calc(0.1s + var(--i) * 0.055s) backwards;
+  }
+
+  .opening-small {
+    animation: fade-in 0.8s ease-out 1s backwards;
+  }
+
+  /* The still image steps in if the 3D is this late, and hides itself again once the 3D is ready. */
+  .opening-still {
+    animation: still-arrive 1.4s cubic-bezier(0.16, 1, 0.3, 1) 5s backwards;
+  }
+
+  .opening-still[data-still="arrive"] {
+    animation-delay: 0.4s;
+  }
+
+  .opening-still[data-still="shown"] {
+    animation: none;
+  }
+
+  @media (scripting: none) {
+    .opening-still {
+      animation-delay: 0.4s;
+    }
+  }
+}
+
+@keyframes letter-rise {
+  from {
+    transform: translateY(1.05em);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes still-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(12vw);
+  }
 }

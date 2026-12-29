@@ -44,8 +44,11 @@ class SceneBoundary extends Component<{ onError: () => void; children: ReactNode
 }
 
 export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
-  const canRender = useSyncExternalStore(neverChanges, hasWebGL, () => false);
+  const canRender = useSyncExternalStore(neverChanges, hasWebGL, () => undefined);
   const [live, setLive] = useState(false);
+  const [lost, setLost] = useState<"failed" | "context">();
+  // The still image waits while the 3D has a chance to make its entrance. See `.opening-still` in globals.css.
+  const still = lost === "context" ? "shown" : lost || canRender === false ? "arrive" : "wait";
 
   return (
     <div
@@ -54,17 +57,30 @@ export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
       data-stage={live ? "live" : "poster"}
       className="relative size-full overflow-hidden"
     >
-      <Image
-        src={poster}
-        alt=""
-        preload
-        sizes="100vh"
-        className={`absolute top-0 left-1/2 h-full w-auto max-w-none -translate-x-1/2 ${live ? "invisible" : ""}`}
-      />
+      <div data-figure className="opening-figure">
+        <Image
+          src={poster}
+          alt=""
+          preload
+          sizes="150vh"
+          data-still={still}
+          className={`opening-still size-full ${live ? "invisible" : ""}`}
+        />
+      </div>
       {canRender && (
         <div className={`absolute inset-0 ${live ? "" : "invisible"}`}>
-          <SceneBoundary onError={() => setLive(false)}>
-            <Scene garments={garments} onReady={() => setLive(true)} onLost={() => setLive(false)} />
+          <SceneBoundary 
+            onError={() => {
+              setLost("failed");
+              setLive(false);
+            }}
+          >
+            <Scene garments={garments} onReady={() => setLive(true)} 
+              onLost={() => {
+                setLost("context");
+                setLive(false);
+              }}
+             />
           </SceneBoundary>
         </div>
       )}

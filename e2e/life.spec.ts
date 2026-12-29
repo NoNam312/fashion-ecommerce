@@ -31,6 +31,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`the figure keeps moving (reduced motion: ${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
     await open(page);
+    // Let the entrance finish, so this only sees the idle.
+    await page.waitForTimeout(2600);
     const canvas = page.locator("canvas");
     const first = await canvas.screenshot();
     await page.waitForTimeout(1200);
