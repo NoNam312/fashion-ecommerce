@@ -1,6 +1,7 @@
 "use client";
 
 import { TEST_GARMENTS } from "@/lib/garments";
+import { useLight, type LightMode } from "@/store/light";
 import { useOutfit, type Slot } from "@/store/outfit";
 
 const GROUPS: { slot: Slot; label: string }[] = [
@@ -8,9 +9,18 @@ const GROUPS: { slot: Slot; label: string }[] = [
   { slot: "bottom", label: "Bottom" },
 ];
 
+const LIGHTS: { light: LightMode; label: string }[] = [
+  { light: "true", label: "True colour" },
+  { light: "studio", label: "Studio" },
+];
+
+const PILL =
+  "cursor-pointer rounded-full border border-ink px-3 py-1.5 has-checked:bg-ink has-checked:text-backdrop has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink";
+
 /** Switches the test garments. Development and browser tests only; Phase 1 builds the real trays. */
 export function TestOutfitPanel() {
   const { outfit, status, wear } = useOutfit();
+  const { light, setLight } = useLight();
 
   const message = GROUPS.map(({ slot, label }) => {
     const name = TEST_GARMENTS.find((garment) => garment.slug === outfit[slot])?.name;
@@ -27,10 +37,7 @@ export function TestOutfitPanel() {
           <legend className="mb-1.5 font-bold">{label}</legend>
           {[...TEST_GARMENTS.filter((garment) => garment.slot === slot), { slug: undefined, name: "None" }].map(
             ({ slug, name }) => (
-              <label
-                key={name}
-                className="cursor-pointer rounded-full border border-ink px-3 py-1.5 has-checked:bg-ink has-checked:text-backdrop has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
-              >
+              <label key={name} className={PILL}>
                 <input
                   type="radio"
                   name={slot}
@@ -44,6 +51,15 @@ export function TestOutfitPanel() {
           )}
         </fieldset>
       ))}
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="mb-1.5 font-bold">Light</legend>
+        {LIGHTS.map(({ light: value, label }) => (
+          <label key={value} className={PILL}>
+            <input type="radio" name="light" className="sr-only" checked={light === value} onChange={() => setLight(value)} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
       <p role="status" className="sr-only">
         {message}
       </p>

@@ -2,7 +2,7 @@ import { Group, Material, Mesh, Skeleton, SkinnedMesh, Texture, type Bone, type 
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Garment } from "@/lib/garments";
 import type { Slot, SlotStatus } from "@/store/outfit";
-import { loosen, type Springs } from "./idle/springs";
+import { UNCOVERED, loosen, type Springs } from "./idle/springs";
 import type { Region } from "./skeleton";
 
 /** How many loaded garments to keep, so going back to a recent one is instant. */
@@ -125,6 +125,10 @@ export class Wardrobe {
     } else {
       this.worn.delete(slot);
     }
+    if (this.options.springs) {
+      const over = this.worn.get("top")?.model.userData.hem as number | undefined;
+      this.options.springs.bottom.cover.value = over ?? UNCOVERED;
+    }
     this.options.setHidden(new Set([...this.worn.values()].flatMap(({ garment }) => garment.hides)));
     this.trim();
   }
@@ -142,7 +146,7 @@ export class Wardrobe {
       const attached = attachToSkeleton(scene, bones);
       if (springs) {
         const sway = garment.slot === "bottom" ? springs.bottom : springs.top;
-        for (const mesh of attached.children) loosen(mesh as SkinnedMesh, garment.slot, sway);
+        attached.userData.hem = Math.min(...attached.children.map((mesh) => loosen(mesh as SkinnedMesh, garment.slot, sway)));
       }
       await prepare?.(attached);
       return attached;

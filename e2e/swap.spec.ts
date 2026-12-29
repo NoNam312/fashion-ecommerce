@@ -34,3 +34,15 @@ test("a failed load says so and can be tried again", async ({ page }) => {
   await page.getByText("Shorts", { exact: true }).click();
   await expect(status(page)).toContainText("Bottom: wearing Test shorts.");
 });
+
+test("starts in true colour, and the light can be changed", async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole("radio", { name: "True colour" })).toBeChecked();
+  const canvas = page.locator("canvas");
+  const before = await canvas.screenshot();
+  await page.getByText("Studio", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Studio" })).toBeChecked();
+  await page.waitForTimeout(300);
+  expect((await canvas.screenshot()).equals(before)).toBe(false);
+  await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live");
+});

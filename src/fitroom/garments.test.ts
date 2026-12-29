@@ -21,7 +21,7 @@ import type { Region } from "./skeleton";
 import { Wardrobe, attachToSkeleton, type LoadModel } from "./garments";
 import { IDLE_SECONDS, breathAt, createBaseIdle } from "./idle/base";
 import { Gaze } from "./idle/gaze";
-import { Springs, loosen, swayed } from "./idle/springs";
+import { Springs, UNCOVERED, loosen, swayed } from "./idle/springs";
 import { createStandIn } from "./standIn";
 
 const readGlb: LoadModel = async (url) => {
@@ -236,6 +236,20 @@ describe("attaching a garment", () => {
 });
 
 describe("swapping", () => {
+  it("shades the bottoms under the hem of the top that is on", async () => {
+    const { bones, group } = createStandIn();
+    const springs = new Springs(bones);
+    const wardrobe = new Wardrobe({ bones, body: group, springs, setHidden: () => {}, load: readGlb });
+    const top = TEST_GARMENTS.find((item) => item.slug === "tribal-long-sleeve")!;
+    expect(springs.bottom.cover.value).toBe(UNCOVERED);
+    await wardrobe.wear("top", top);
+    // Its hem hangs over the hips, well above the knee.
+    expect(springs.bottom.cover.value).toBeGreaterThan(0.75);
+    expect(springs.bottom.cover.value).toBeLessThan(0.9);
+    await wardrobe.wear("top", undefined);
+    expect(springs.bottom.cover.value).toBe(UNCOVERED);
+  });
+
   it("keeps the old garment on until the new one is ready", async () => {
     const { load, finish } = manualLoads();
     const { body, wardrobe, hidden } = setUp(load);
