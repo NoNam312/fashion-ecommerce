@@ -428,6 +428,31 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
       index.push(outer[i]!, outer[j]!, inner[i]!, inner[i]!, outer[j]!, inner[j]!, inner[i]!, inner[j]!, top);
     }
   }
+  if (design.star) {
+    const { piece: name, at, radius, height, swatch } = design.star;
+    const piece = design.pieces.findIndex((p) => p.name === name);
+    const { at: base, normal, own } = onCloth(piece, at);
+    const up = new Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize();
+    const side = up.clone().cross(normal);
+    const sides = 32;
+    const point = (i: number, reach: number, rise: number, lean: number) => {
+      const turn = (i / sides) * Math.PI * 2;
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      // Four thin arms with hollow sides between them.
+      const far = radius * reach * (Math.abs(c) ** 0.5 + Math.abs(s) ** 0.5) ** (-1 / 0.5);
+      const out2 = side.clone().multiplyScalar(c).addScaledVector(up, s);
+      // Each arm has a ridge, so its two flanks face opposite ways.
+      const flank = side.clone().multiplyScalar(-s).addScaledVector(up, c).multiplyScalar(Math.sin(turn * 4) * 0.8);
+      return place(own, piece, [c * far * 0.6, s * far * 0.6], base.clone().addScaledVector(out2, far).addScaledVector(normal, 0.0012 + height * rise), normal.clone().addScaledVector(out2, lean).add(flank), swatch);
+    };
+    const rows = [[1, -0.2, 0.5], [0.94, 0.3, 0.3], [0.45, 0.72, 0.15]].map(([reach, rise, lean]) => Array.from({ length: sides }, (_, i) => point(i, reach!, rise!, lean!)));
+    const top = point(0, 0, 1, 0);
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      for (let r = 0; r + 1 < rows.length; r++) index.push(rows[r]![i]!, rows[r]![j]!, rows[r + 1]![i]!, rows[r + 1]![i]!, rows[r]![j]!, rows[r + 1]![j]!);
+      index.push(rows.at(-1)![i]!, rows.at(-1)![j]!, top);
+    }
+  }
   if (design.lining) {
     const { pieces, swatch } = design.lining;
     const lined = cloth.triangles.filter(([a]) => pieces.includes(design.pieces[cloth.corners[a]!.piece]!.name));
@@ -446,11 +471,15 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
   if (design.label) {
     const { piece: name, at: [x, y], width, height, swatch } = design.label;
     const piece = design.pieces.findIndex((p) => p.name === name);
-    const [a, b, c, d] = ([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([u, v]) => {
-      const { at, normal, own } = onCloth(piece, [x + (u - 0.5) * width, y - v * height]);
-      return place(own, piece, [u * width, (1 - v) * height], at.addScaledVector(normal, -0.004), normal.negate(), swatch);
-    }) as [number, number, number, number];
-    index.push(a, b, c, c, b, d);
+    // Several rows, so it follows the hollow of the neck instead of cutting through the cloth.
+    const rows = [0, 0.25, 0.5, 0.75, 1].map((v) =>
+      [0, 0.5, 1].map((u) => {
+        const { at, normal, own } = onCloth(piece, [x + (u - 0.5) * width, y - v * height]);
+        return place(own, piece, [u * width, (1 - v) * height], at.addScaledVector(normal, -0.004), normal.negate(), swatch);
+      }),
+    );
+    for (let r = 0; r + 1 < rows.length; r++)
+      for (let k = 0; k < 2; k++) index.push(rows[r]![k]!, rows[r]![k + 1]!, rows[r + 1]![k]!, rows[r + 1]![k]!, rows[r]![k + 1]!, rows[r + 1]![k + 1]!);
   }
   for (const { piece: name, at: from, width, length, lies } of design.pulls ?? []) {
     const piece = design.pieces.findIndex((p) => p.name === name);

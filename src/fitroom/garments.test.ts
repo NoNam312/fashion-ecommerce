@@ -22,6 +22,7 @@ import { Wardrobe, attachToSkeleton, type LoadModel } from "./garments";
 import { IDLE_SECONDS, breathAt, createBaseIdle } from "./idle/base";
 import { Gaze } from "./idle/gaze";
 import { Springs, UNCOVERED, loosen, swayed } from "./idle/springs";
+import { Reactions } from "./reactions";
 import { createStandIn } from "./standIn";
 
 const readGlb: LoadModel = async (url) => {
@@ -113,10 +114,26 @@ async function wearing(...slugs: string[]) {
       if (k % (frames / 6) === 0) check(k / (frames / 6));
     }
   };
-  return { figure, worn, posed, play };
+  /** Plays what the character does when a piece goes on, favouring one side, and stops five times a second. */
+  const react = (slot: Garment["slot"], side: "left" | "right", check: (moment: string) => void) => {
+    const reactions = new Reactions(() => (side === "left" ? 0.9 : 0));
+    reactions.play(slot);
+    for (let k = 1; reactions.playing; k++) {
+      reactions.undo();
+      gaze.undo();
+      mixer.update(1 / 60);
+      reactions.apply(figure.bones, 1 / 60);
+      gaze.lookAt(reactions.steer({ yaw: 0, pitch: 0 }));
+      gaze.apply(figure.group, 1 / 60);
+      springs.update(figure.group, breathAt(action.time), 1 / 60);
+      if (k % 12 === 0) check(`${slot} ${side} ${(k / 60).toFixed(1)}s`);
+    }
+  };
+  return { figure, worn, posed, play, react };
 }
 
 const trousers = ["faded-baggy-jeans", "vintage-wash-baggy-jeans", "ripped-double-knee-jeans", "zip-pocket-baggy-cargos", "ripped-camo-cargos"];
+const tops = ["tribal-long-sleeve", "suede-star-tee", "flame-panel-tee"];
 
 describe("attaching a garment", () => {
   it.each(TEST_GARMENTS)("$slug lines up with the avatar and follows it", async ({ modelUrl }) => {
@@ -189,8 +206,8 @@ describe("attaching a garment", () => {
     expect(mixed).toBeLessThan(1e-3);
   });
 
-  it.each(trousers)("keeps the %s inside the long sleeve through the whole idle", async (slug) => {
-    const { worn, posed, play } = await wearing("tribal-long-sleeve", slug);
+  it.each(tops.flatMap((top) => trousers.map((slug) => [slug, top])))("keeps the %s inside the %s through the whole idle", async (slug, shirt) => {
+    const { worn, posed, play } = await wearing(shirt!, slug!);
     const [top, trousers] = worn;
     const poking: string[] = [];
     play((k) => {
@@ -201,7 +218,7 @@ describe("attaching a garment", () => {
       const cloth = new Mesh(shell, new MeshBasicMaterial({ side: DoubleSide }));
       for (let i = 0; i < trousers!.mesh.geometry.getAttribute("position").count; i += 5) {
         const at = posed(trousers!, i);
-        // The top's hem hangs at about 0.82 m. Everything of the trousers above it must be covered.
+        // The tops' hems hang at about 0.82 m or lower. Everything of the trousers above it must be covered.
         if (at.y < 0.845) continue;
         const outward = new Vector3(at.x, 0, at.z).normalize();
         if (new Raycaster(at, outward, 0, 0.4).intersectObject(cloth).length === 0) poking.push(`${k}: ${at.toArray().map((v) => v.toFixed(2))}`);
@@ -244,6 +261,52 @@ describe("attaching a garment", () => {
       }
     });
     expect(problems).toEqual([]);
+  }, 30_000);
+
+  it.each(["suede-star-tee", "flame-panel-tee"])("keeps the arms inside the short sleeves of the %s through the whole idle and every reaction", async (slug) => {
+    const { figure, worn, posed, play, react } = await wearing(slug);
+    const arms = figure.meshes.filter((mesh) => /^(upper_arms|forearms)$/.test(mesh.userData.part));
+    expect(arms.length).toBeGreaterThan(0);
+    const poking: string[] = [];
+    let checked = 0;
+    // Only the cloth near the arms, which keeps this quick.
+    const { attributes, index } = worn[0]!.mesh.geometry;
+    const sleeves: number[] = [];
+    for (let i = 0; i < index!.count; i += 3) {
+      const corners = [0, 1, 2].map((c) => index!.getX(i + c));
+      if (corners.some((c) => Math.abs(attributes.position!.getX(c)) > 0.13 && attributes.position!.getY(c) > 1.02)) sleeves.push(...corners);
+    }
+    const look = (k: number | string) => {
+      const points = Array.from({ length: worn[0]!.mesh.geometry.getAttribute("position").count }, (_, i) => posed(worn[0]!, i));
+      const shell = new BufferGeometry().setFromPoints(points);
+      shell.setIndex(sleeves);
+      const cloth = new Mesh(shell, new MeshBasicMaterial({ side: DoubleSide }));
+      for (const side of ["l", "r"]) {
+        const [from, to] = ["upper_arm", "forearm"].map((name) => new Vector3().setFromMatrixPosition(figure.bones.get(`${name}_${side}`)!.matrixWorld)) as [Vector3, Vector3];
+        const down = to.clone().sub(from).normalize();
+        const along = points.filter(({ x }) => Math.sign(x) === Math.sign(from.x) && Math.abs(x) > Math.abs(from.x) + 0.02).map((at) => at.clone().sub(from).dot(down));
+        const hem = Math.max(...along.filter((t) => t < 0.24)) - 0.02;
+        for (const arm of arms) {
+          const position = arm.geometry.getAttribute("position");
+          for (let i = 0; i < position.count; i += 2) {
+            const at = arm.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i));
+            if (Math.sign(at.x) !== Math.sign(from.x)) continue;
+            const t = at.clone().sub(from).dot(down);
+            // From below the armpit to the hem of the sleeve on this side.
+            if (t < 0.09 || t > hem) continue;
+            const out = at.clone().sub(from.clone().addScaledVector(down, t)).normalize();
+            // The inside of the arm is open to the armpit.
+            if (out.x * Math.sign(from.x) < -0.3) continue;
+            checked++;
+            if (new Raycaster(at, out, 0, 0.2).intersectObject(cloth).length === 0) poking.push(`${k}: ${at.toArray().map((v) => v.toFixed(2))}`);
+          }
+        }
+      }
+    };
+    play(look);
+    for (const slot of ["top", "outer", "bottom"] as const) for (const side of ["left", "right"] as const) react(slot, side, look);
+    expect(checked).toBeGreaterThan(100);
+    expect(poking).toEqual([]);
   }, 30_000);
 
   it.each(trousers)("keeps the shoes from poking through the %s", async (slug) => {

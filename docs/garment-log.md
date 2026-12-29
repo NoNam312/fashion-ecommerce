@@ -14,5 +14,7 @@ These are computer working times, start to finish, including waiting for answers
 | Zip-pocket baggy cargos | 2026-12-29 | about 1 h, shared with the camo pair | New cut: `zipCargos()` | First raised pockets (`pouches.ts`). Too long at first, so the hem curled on the floor. Listing says 100% cotton, so it has its own matte canvas instead of denim. |
 | Ripped camo cargos | 2026-12-29 | about 1 h, shared with the zip pair | New cut: `camoCargos()` | Reused the raised pockets, made flat. Camouflage is our own drawing. Most of the time went on making the worn spots look torn. |
 | Brown hoodie, new fabric | 2026-12-29 | about 20 min | Reused | Brushed fleece in one even brown at the owner's request. The listing photo has a pale faded chest. Sleeves no longer leave a fixed shadow on the body of any top. |
+| Suede star tee | 2026-12-29 | about 35 min for both tees | New cut: `tee()` | First short sleeves, which later tees can reuse. Listing says 80% polyester, 20% spandex, so it has a short suede nap. Most of the time went on stopping an arm showing through when the character shrugs. |
+| Flame panel tee | 2026-12-29 | shared with the suede tee | Reused: `tee()` | 100% cotton jersey. White panels traced from the photos, with raised satin stitching. The seller's neck label carries another brand name, so it is left blank here. |
 
 The tribal long sleeve and faded baggy jeans were made before this log started, so their times are not known.

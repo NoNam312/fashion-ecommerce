@@ -38,6 +38,22 @@ export const TEST_GARMENTS: readonly Garment[] = [
     hides: ["torso", "upper_arms", "forearms"],
   },
   {
+    slug: "suede-star-tee",
+    name: "Suede star tee",
+    slot: "top",
+    modelUrl: "/models/test/suede-star-tee.glb",
+    // The sleeves end above the elbow, so the arms stay.
+    hides: ["torso"],
+  },
+  {
+    slug: "flame-panel-tee",
+    name: "Flame panel tee",
+    slot: "top",
+    modelUrl: "/models/test/flame-panel-tee.glb",
+    // The sleeves end above the elbow, so the arms stay.
+    hides: ["torso"],
+  },
+  {
     slug: "faded-zip-hoodie",
     name: "Faded zip hoodie",
     slot: "outer",

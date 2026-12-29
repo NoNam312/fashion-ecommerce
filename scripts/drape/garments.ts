@@ -44,6 +44,11 @@ export type Design = {
   /** Worn-through spots, by panel or pocket part. */
   rips?: Record<string, Rip[]>;
   studs?: Stud[];
+  star?: Star;
+  /** Cloth shapes sewn on top, by panel, with a raised satin-stitched edge. */
+  panels?: Record<string, Point[][]>;
+  /** Raised thread strokes: x, y and width along each one. */
+  embroidery?: { piece: string; strokes: [number, number, number][][] };
   /** Pockets that stand off the cloth. Each has its own part of the sheet, listed under its name. */
   patches?: Patch[];
   /** Named lines on the left-hand pieces, which the painter follows. */
@@ -272,6 +277,298 @@ export function longSleeve(): Design {
       height: 1.4,
       at: { front: [0.31, -0.79], back: [0.93, -0.79], sleeveL: [0.25, 1.345], sleeveR: [0.75, 1.345], collar: [0.14, 1.36] },
     },
+  };
+}
+
+/** A small metal four-point star, held on by its back. `swatch` is where its metal is painted on the sheet. */
+export type Star = { piece: string; at: Point; radius: number; height: number; swatch: Point };
+
+/** Smooth runs joined at sharp tips. */
+const tipped = (...runs: Point[][]): Point[] => runs.flatMap((run) => curve(run, 6).slice(0, -1));
+
+type TeeCut = {
+  /** Neck point down to the hem, and half the width at the hem. */
+  long: number;
+  half: number;
+  armhole: Point[];
+  /** Front half of the sleeve head, then the opening. */
+  cap: Point[];
+  opening: number;
+  sleeve: number;
+  label: { width: number; height: number };
+  ribbed: boolean;
+};
+
+/** A boxy short-sleeved tee. The sleeve head is as deep as in the flat photos, so the sleeves hang down instead of out. */
+function tee(cut: TeeCut) {
+  const HPS = 1.505;
+  const y = (down: number) => HPS - down;
+  const at = (line: Point[]) => line.map(([x, down]): Point => [x, y(down)]);
+  const armhole = curve(at(cut.armhole));
+  const [tip, pit] = [armhole[0]!, armhole.at(-1)!];
+  const shoulder: Point[] = [[0.095, y(0)], tip];
+  const side = curve([pit, [cut.half, y(0.5)], [cut.half, y(cut.long)]]);
+  const neckFront = curve(at([[-0.095, 0], [-0.08, 0.05], [-0.045, 0.078], [0, 0.086], [0.045, 0.078], [0.08, 0.05], [0.095, 0]]));
+  const neckBack = curve(at([[-0.095, 0], [-0.06, 0.018], [0, 0.024], [0.06, 0.018], [0.095, 0]]));
+  const torso = trunkTube([
+    [0.76, 0.2, 0.155],
+    [1.0, 0.205, 0.158],
+    [1.2, 0.215, 0.16],
+    [1.38, 0.23, 0.155],
+    [1.46, 0.23, 0.135],
+    [1.52, 0.215, 0.1],
+    [1.56, 0.2, 0.08],
+  ]);
+  const panel = (name: string, front: boolean, neck: Point[]): Piece => ({
+    name,
+    edges: {
+      neck,
+      shoulderL: shoulder,
+      armL: armhole,
+      sideL: side,
+      hem: [[cut.half, y(cut.long)], [-cut.half, y(cut.long)]],
+      sideR: flipX(side),
+      armR: flipX(armhole),
+      shoulderR: flipX(shoulder),
+    },
+    place: (px, py, lift) => {
+      const turn = (Math.max(-1, Math.min(1, px / cut.half)) * Math.PI) / 2;
+      return torso.point(py + 0.035, front ? Math.PI / 2 + turn : -Math.PI / 2 - turn, lift);
+    },
+  });
+
+  const head = curve(cut.cap);
+  const [wide, deep] = head.at(-1)!;
+  const under: Point[] = [[wide, deep], [cut.opening, -cut.sleeve]];
+  const sleeve = (end: 1 | -1): Piece => {
+    const arm = armTube(end, [
+      [-0.12, 0.075, 0.09],
+      [0.05, 0.078, 0.088],
+      [0.25, 0.066, 0.07],
+      [0.75, 0.05, 0.05],
+    ]);
+    return {
+      name: end === 1 ? "sleeveL" : "sleeveR",
+      edges: { capFront: head, underFront: under, cuff: [[cut.opening, -cut.sleeve], [-cut.opening, -cut.sleeve]], underBack: flipX(under), capBack: flipX(head) },
+      // Positive x is the front of the arm.
+      place: (px, py, lift) => {
+        const spot = arm.point(-0.07 - py, Math.min(1, Math.max(-1, px / wide)) * Math.PI * 0.97, lift);
+        spot.x += end * 0.03 * ease(0, 0.12, -py);
+        return spot;
+      },
+    };
+  };
+
+  const [half, tall] = [0.222, 0.023];
+  const collar: Piece = {
+    name: "collar",
+    edges: {
+      front: [[-0.128, 0], [0.128, 0]],
+      back: [[0.128, 0], [half * 2 - 0.128, 0]],
+      endA: [[half * 2 - 0.128, 0], [half * 2 - 0.128, tall]],
+      top: [[half * 2 - 0.128, tall], [-0.128, tall]],
+      endB: [[-0.128, tall], [-0.128, 0]],
+    },
+    holds: () => true,
+    place: (px, py, lift) => {
+      const turn = px <= 0.128 ? Math.PI / 2 + (px / 0.128) * (Math.PI / 2) : Math.PI + ((px - 0.128) / (2 * half - 0.256)) * Math.PI;
+      // A crew neck follows the neck it lies on: flat in front, steeper behind.
+      const front = Math.sin(turn);
+      const reach = 1 - py * mix(4.5, 9.5, front * 0.5 + 0.5);
+      return new Vector3(
+        -Math.cos(turn) * (0.09 * reach + lift),
+        1.485 - (front > 0 ? 0.037 : 0.016) * front + py * 0.74,
+        front * ((front > 0 ? 0.082 : 0.086) * reach + lift) + 0.012,
+      );
+    },
+  };
+  /** How far a point on the sleeve is from the armhole seam. */
+  const fromSeam = ([x, down]: Point) => Math.min(...head.map(([a, b]) => Math.hypot(Math.abs(x) - a, down - b)));
+
+  return {
+    y,
+    pieces: [panel("front", true, neckFront), panel("back", false, neckBack), sleeve(1), sleeve(-1), collar],
+    seams: [
+      ["front.shoulderL", "back.shoulderL"],
+      ["front.shoulderR", "back.shoulderR"],
+      ["front.sideL", "back.sideL"],
+      ["front.sideR", "back.sideR"],
+      ["sleeveL.capFront", "front.armL"],
+      ["sleeveL.capBack", "-back.armL"],
+      ["sleeveL.underFront", "-sleeveL.underBack"],
+      ["sleeveR.capFront", "-front.armR"],
+      ["sleeveR.capBack", "back.armR"],
+      ["sleeveR.underFront", "-sleeveR.underBack"],
+      ["collar.front", "front.neck"],
+      ["collar.back", "-back.neck"],
+      ["collar.endA", "-collar.endB"],
+    ] as Seam[],
+    over: "faded-baggy-jeans",
+    grain: 0.0138,
+    // Room for the arm to swing inside the sleeve. Lower down it would catch the hem on the hand.
+    padding: (height: number, limb: string) => broad(height, limb) + (limb.startsWith("arm") ? 0.019 * ease(1.08, 1.18, height) : 0),
+    label: { piece: "back", at: [0, y(0.027)] as Point, ...cut.label, swatch: [0.92, cut.long + 0.06] as Point },
+    trims: [
+      ...(cut.ribbed
+        ? Array.from({ length: 80 }, (_, i): Trim => {
+            const x = -0.128 + ((i + 0.5) / 80) * half * 2;
+            return { piece: "collar", line: [[x, 0.001], [x, tall - 0.001]], width: 0.0042, height: 0.0011 };
+          })
+        : []),
+      ...["front", "back"].flatMap((piece): Trim[] => [armhole, flipX(armhole)].map((line) => ({ piece, line: beside(line, -0.004), width: 0.006, height: 0.0014 }))),
+    ],
+    follow: (piece: string, spot: Point, standing: Vector3): Weights => {
+      if (!piece.startsWith("sleeve")) {
+        const spine = ease(1.02, 1.14, standing.y);
+        const chest = ease(1.17, 1.31, standing.y);
+        return { hips: 1 - spine, spine: spine * (1 - chest), chest: spine * chest };
+      }
+      const end = piece === "sleeveL" ? "l" : "r";
+      const forearm = ease(ELBOW - 0.05, ELBOW + 0.05, armTube(piece === "sleeveL" ? 1 : -1, []).locate(standing).t);
+      // Close behind the arm, or the arm comes out at the back when both swing round to shrug on a jacket.
+      const arm = ease(-0.045, 0.03, fromSeam(spot));
+      return { chest: 1 - arm, [`upper_arm_${end}`]: arm * (1 - forearm), [`forearm_${end}`]: arm * forearm };
+    },
+    sheet: {
+      width: 1.24,
+      height: cut.long + 0.38,
+      at: {
+        front: [0.31, 0.01 - y(cut.long)],
+        back: [0.93, 0.01 - y(cut.long)],
+        sleeveL: [0.21, cut.long + 0.275],
+        sleeveR: [0.63, cut.long + 0.275],
+        // Clear of the white panels, which are painted a little past the sleeve heads.
+        collar: [0.14, cut.long + 0.35],
+      } as Record<string, Point>,
+    },
+  };
+}
+
+/** Pulls from the armpits, slack over the belly and a few creases across the short sleeves. `weight` is above 1 for thicker cloth. */
+const teeFolds = (hem: number, weight: number, swap = false): Fold[] => {
+  const body = jerseyFolds()
+    .filter(({ piece }) => piece === "front" || piece === "back")
+    .slice(2)
+    .map((one) => ({ ...one, line: swap ? one.line.map(([x, y]): Point => [-x, y - 0.018]) : one.line, width: one.width * weight, height: one.height * (swap ? 1 : 0.92) }));
+  const by = swap ? 0.012 : 0;
+  return [
+    // The hem kicks out a little, which keeps it clear of the trousers in a turn.
+    ...["front", "back"].map((piece): Fold => ({ piece, line: [[-0.7, hem - 0.008], [0.7, hem - 0.008]], width: 0.075, height: 0.0045 * weight ** 3 })),
+    ...body,
+    // Fuller beside the back armholes, where the arm presses when it swings back.
+    fold("back", 0.04, 0.0065, [0.2, 1.4], [0.198, 1.315], [0.205, 1.23]),
+    fold("back", 0.04, 0.0065, [-0.205, 1.23], [-0.198, 1.315], [-0.2, 1.4]),
+    ...["sleeveL", "sleeveR"].flatMap((piece, i) => [
+      fold(piece, 0.024 * weight, 0.0046, [0.15, -0.115 - by], [0.07, -0.1 + i * 0.012], [-0.02, -0.125]),
+      fold(piece, 0.026 * weight, 0.005, [0.17, -0.165], [0.06, -0.172 + by], [-0.07, -0.15 - i * 0.012]),
+      fold(piece, 0.022 * weight, 0.0034, [-0.165, -0.16 + by], [-0.09, -0.175], [-0.01, -0.2 + i * 0.01]),
+    ]),
+  ];
+};
+
+/** Size M from the listing: chest 110 cm, length 71 cm. Polyester and spandex suede. */
+export function starTee(): Design {
+  const { y, ...base } = tee({
+    long: 0.71,
+    half: 0.275,
+    armhole: [[0.2325, 0.072], [0.222, 0.141], [0.231, 0.225], [0.275, 0.312]],
+    cap: [[0, 0], [0.066, -0.021], [0.136, -0.066], [0.196, -0.145]],
+    opening: 0.176,
+    sleeve: 0.224,
+    label: { width: 0.042, height: 0.05 },
+    ribbed: false,
+  });
+  // Read off the photo: the piping splits into a leaf shape beside the ribs, then runs on to the hem.
+  const read = (...line: Point[]) => curve(line.map(([px, py]): Point => [(290.5 - px) * 0.00151, y((py - 67) * 0.001533)]), 6);
+  const piping = [
+    read([244, 107], [229, 150], [221, 173], [208, 216]),
+    read([208, 216], [199, 250], [196, 280], [199, 310], [209, 341], [225, 366]),
+    read([208, 216], [221, 238], [232, 266], [236, 298], [233, 330], [225, 366]),
+    read([225, 366], [211, 410], [195, 450], [179, 490], [164, 530]),
+  ];
+  return {
+    ...base,
+    slug: "suede-star-tee",
+    colour: "#575756",
+    folds: teeFolds(y(0.71), 1.2),
+    trims: [...base.trims, ...piping.flatMap((line): Trim[] => [line, flipX(line)].map((one) => ({ piece: "front", line: one, width: 0.0042, height: 0.0024 })))],
+    marks: Object.fromEntries(piping.map((line, i) => [`piping${i}`, line])),
+    star: { piece: "front", at: [0, y(0.167)], radius: 0.0155, height: 0.0042, swatch: [1.1, 0.8] },
+    fabric: { bend: 0.0185, thickness: 0.014, friction: 0.12 },
+    finish: { sheen: [0.1, 0.1, 0.1], sheenRoughness: 0.5 },
+  };
+}
+
+/** Size S from the listing: chest 120 cm, length 70 cm. Cotton jersey with white panels sewn on. */
+export function flameTee(): Design {
+  const { y, ...base } = tee({
+    long: 0.7,
+    half: 0.3,
+    armhole: [[0.2526, 0.0688], [0.2226, 0.096], [0.213, 0.155], [0.221, 0.212], [0.246, 0.278], [0.3, 0.334]],
+    cap: [[0, 0], [0.04, 0.003], [0.094, -0.025], [0.137, -0.068], [0.178, -0.128], [0.193, -0.204]],
+    opening: 0.181,
+    sleeve: 0.24,
+    label: { width: 0.05, height: 0.017 },
+    ribbed: true,
+  });
+  // Panel outlines, read off the photos.
+  const body = (...line: Point[]) => line.map(([px, py]): Point => [(291 - px) * 0.00158, y((py - 56) * 0.001434)]);
+  const arm = (tip: Point, front: 1 | -1) => (...line: Point[]) =>
+    line.map(([px, py]): Point => {
+      const [dx, dy] = [px - tip[0], py - tip[1]];
+      return [front * (dx * 0.607 + dy * 0.795) * 0.0015, -(dy * 0.607 - dx * 0.795) * 0.0015];
+    });
+  const [ahead, behind] = [arm([131, 104], 1), arm([129, 103], -1)];
+  const chest = tipped(
+    body([178, 77], [185, 92], [210, 115], [221, 134], [224, 158], [230, 170], [240, 179]),
+    body([240, 179], [226, 177], [213, 171], [206, 161], [200, 144], [191, 138], [182, 144], [180, 158], [193, 193], [207, 248], [211, 280], [202, 316], [181, 350], [136, 402], [115, 436], [101, 466]),
+    body([101, 466], [90, 466], [90, 450], [104, 437]),
+    body([104, 437], [112, 407], [125, 378], [158, 329], [172, 297], [174, 262], [163, 227], [150, 204]),
+    body([150, 204], [110, 190], [100, 80], [178, 60], [178, 77]),
+  );
+  const back = tipped(
+    body([180, 75], [184, 83], [204, 98], [214, 115], [217, 138], [223, 150], [233, 159]),
+    body([233, 159], [216, 156], [205, 150], [198, 138], [191, 122], [182, 119], [173, 126], [172, 136], [180, 165], [198, 191], [224, 216], [237, 240], [238, 273]),
+    body([238, 273], [232, 255], [212, 235], [176, 213], [143, 198]),
+    body([143, 198], [110, 190], [100, 80], [180, 60], [180, 75]),
+  );
+  const sleeve = tipped(
+    ahead([72, 146], [73, 155], [76, 164]),
+    ahead([76, 164], [84, 150], [98, 139], [112, 135], [127, 136], [139, 146], [143, 158], [135, 174], [114, 186], [106, 196], [92, 237], [80, 260], [67, 280]),
+    ahead([67, 280], [83, 266], [103, 241], [122, 217], [135, 206], [150, 204]),
+    ahead([150, 204], [175, 204], [185, 110], [150, 80]),
+    behind([150, 80], [185, 110], [175, 197], [143, 197]),
+    behind([143, 197], [130, 199], [116, 214], [100, 241], [86, 261], [66, 277]),
+    behind([66, 277], [81, 258], [94, 222], [105, 189], [114, 180], [130, 170], [139, 156], [139, 138], [127, 123], [109, 122], [88, 131]),
+    [behind([88, 131])[0]!, ahead([72, 146])[0]!],
+  );
+  // The chest embroidery: each stroke is a line of points with its own width, in the close-up photo's own units.
+  // The close-up is tilted, so turn it back to how it lies on the chest.
+  const [across, down] = [Math.cos(0.35) * 0.000271, Math.sin(0.35) * 0.000271];
+  const sewn = (...line: [number, number, number][]) =>
+    line.map(([px, py, wide]): [number, number, number] => {
+      const [dx, dy] = [px - 273, py - 286];
+      return [0.009 + (dx * across + dy * down) * 1.1, y(0.19) - (dy * across - dx * down), wide * 0.000285];
+    });
+  return {
+    ...base,
+    slug: "flame-panel-tee",
+    colour: "#1a1a1c",
+    folds: teeFolds(y(0.7), 1, true),
+    panels: { front: [chest, flipX(chest)], back: [back, flipX(back)], sleeveL: [sleeve], sleeveR: [sleeve] },
+    embroidery: {
+      piece: "front",
+      strokes: [
+        sewn([163, 181, 3], [186, 222, 11], [222, 256, 20], [262, 280, 26], [300, 294, 27], [338, 322, 14], [364, 355, 10], [385, 392, 3]),
+        sewn([197, 198, 5], [220, 226, 14], [248, 246, 17], [276, 270, 4]),
+        sewn([247, 220, 4], [262, 234, 20], [292, 259, 18], [322, 287, 12], [347, 317, 5]),
+        sewn([276, 263, 3], [286, 280, 12], [296, 294, 20]),
+        sewn([229, 281, 4], [248, 299, 17], [268, 318, 14], [294, 344, 4]),
+        sewn([244, 292, 6], [262, 291, 14], [280, 288, 14]),
+      ],
+    },
+    fabric: { bend: 0.0165, thickness: 0.014, friction: 0.12 },
+    finish: { sheen: [0.02, 0.02, 0.022], sheenRoughness: 0.7 },
   };
 }
 
