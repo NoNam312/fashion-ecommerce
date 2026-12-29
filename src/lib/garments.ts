@@ -64,6 +64,13 @@ export const TEST_GARMENTS: readonly Garment[] = [
     hides: ["hips", "thighs", "calves"],
   },
   {
+    slug: "vintage-wash-baggy-jeans",
+    name: "Vintage wash baggy jeans",
+    slot: "bottom",
+    modelUrl: "/models/test/vintage-wash-baggy-jeans.glb",
+    hides: ["hips", "thighs", "calves"],
+  },
+  {
     slug: "test-shorts",
     name: "Test shorts",
     slot: "bottom",

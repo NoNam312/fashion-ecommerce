@@ -413,6 +413,39 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
         index.push(p[k]!, q[k]!, p[k + 1]!, p[k + 1]!, q[k]!, q[k + 1]!);
       }
   }
+  for (const { piece: name, at: from, width, drop, like } of design.rings ?? []) {
+    const { at, normal, own } = onCloth(design.pieces.findIndex((p) => p.name === name), from);
+    const metal = design.studs![like]!;
+    const metalPiece = design.pieces.findIndex((p) => p.name === metal.piece);
+    const side = new Vector3(0, 1, 0).cross(normal).normalize();
+    const wire = 0.0013;
+    // Down one side, round the bottom, and back along the flat top.
+    const bend = 10;
+    const path = Array.from({ length: bend + 1 }, (_, i): Point => {
+      const turn = (i / bend) * Math.PI;
+      return [Math.cos(turn) * width * 0.5, -Math.sin(turn) * drop];
+    });
+    const centre = at.clone().addScaledVector(normal, 0.0065);
+    const rows = path.map(([x, y], i) => {
+      const [a, b] = [path[(i + bend) % (bend + 1)]!, path[(i + 1) % (bend + 1)]!];
+      const size = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const out2 = side.clone().multiplyScalar(-(b[1] - a[1]) / size).add(new Vector3(0, (b[0] - a[0]) / size, 0));
+      const spot = centre.clone().addScaledVector(side, x).add(new Vector3(0, y, 0));
+      return Array.from({ length: 4 }, (_, k) => {
+        const [c, s] = [Math.cos((k * Math.PI) / 2), Math.sin((k * Math.PI) / 2)];
+        const facing = out2.clone().multiplyScalar(c).addScaledVector(normal, s);
+        const uv: Point = [metal.at[0] + metal.radius * (0.62 + c * 0.05), metal.at[1] + metal.radius * s * 0.05];
+        return place(own, metalPiece, uv, spot.clone().addScaledVector(facing, wire), facing);
+      });
+    });
+    rows.forEach((row, i) => {
+      const after = rows[(i + 1) % rows.length]!;
+      for (let k = 0; k < 4; k++) {
+        const j = (k + 1) % 4;
+        index.push(row[k]!, after[k]!, row[j]!, row[j]!, after[k]!, after[j]!);
+      }
+    });
+  }
   faceOutward(out.position, out.normal, index);
 
   const geometry = new BufferGeometry();

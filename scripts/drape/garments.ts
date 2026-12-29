@@ -26,6 +26,8 @@ export type Design = {
   label?: { piece: string; at: Point; width: number; height: number; swatch: Point };
   /** Zip pulls, hanging straight down from a point on the cloth. `lies` lays one on the cloth below it instead. */
   pulls?: { piece: string; at: Point; width: number; length: number; lies?: boolean }[];
+  /** A D-shaped wire ring, flat side up, hanging from a point on the cloth. `like` is the stud whose metal it shares. */
+  rings?: { piece: string; at: Point; width: number; drop: number; like: number }[];
   /** Bones that must not pull on a point, even after smoothing. */
   keepOut?: (bone: string, pieces: string[], standing: Vector3) => boolean;
   trims: Trim[];
@@ -384,6 +386,56 @@ export function baggyJeans(): Design {
       on(false, beside(shape(BACK_FORK).centre!, 0.005), SEAM),
       ...(side === "L" ? [on(true, [[0.036, 1.0], [0.036, 0.905], [0.024, 0.878], [0.004, 0.866]], { width: 0.006, height: 0.0014 })] : []),
     ]),
+    sheet: {
+      width: 1.57,
+      height: 1.1,
+      at: { frontL: [0.065, 0.03], frontR: [0.68, 0.03], backL: [0.845, 0.03], backR: [1.46, 0.03] },
+    },
+  };
+}
+
+/** Straight, very wide leg. Between sizes S and M on the listing: hip 100 cm, thigh 67 cm, hem 67 cm around. */
+export function vintageJeans(): Design {
+  const { parts, shape } = trousers({
+    outer: [[0.2, 1.045], [0.23, 0.96], [0.25, 0.83], [0.262, 0.62], [0.27, 0.4], [0.278, 0.15], [0.282, 0]],
+    crotch: [0.9, 0.825, 0.795],
+    inner: [[-0.044, 0.6], [-0.046, 0.35], [-0.052, 0]],
+    split: [0.76, 0.9],
+    leg: () => ({ middle: 0.118, width: 0.108, depth: 0.115, square: 2, ahead: 0.01 }),
+    hip: [0.19, 0.135],
+    hang: (y) => (y > 0.5 ? y : mix(0.135, 0.5, y / 0.5)),
+  });
+  const marks = {
+    pocket: curve([[0.099, 1.004], [0.106, 0.968], [0.135, 0.95], [0.226, 0.947]], 10),
+    back: [[0.042, 0.95], [0.05, 0.802], [0.114, 0.772], [0.178, 0.802], [0.186, 0.95]] as Point[],
+    yoke: [[0, 0.956], [0.24, 0.986]] as Point[],
+    // Only on the character's right, inside the pocket opening.
+    coin: [[0.122, 0.95], [0.12, 0.992], [0.178, 0.992], [0.18, 0.947]] as Point[],
+  };
+  const rivets: Point[] = [[0.098, 0.997], [0.214, 0.951]];
+  return {
+    ...parts,
+    slug: "vintage-wash-baggy-jeans",
+    padding: (_, limb) => (limb.startsWith("foot") ? 0.013 : 0),
+    colour: "#4f5353",
+    marks,
+    trims: trouserTrims(shape, { front: 0.078, back: 0.15, middle: 0.004 }, (on, side) => [
+      on(true, [[0.15, 0.994], [0.15, 1.043]], { width: 0.011, height: 0.0085, flat: true }),
+      on(true, marks.pocket, SEAM),
+      on(false, [...marks.back, marks.back[0]!], { width: 0.006, height: 0.0022 }),
+      on(false, marks.yoke, SEAM),
+      on(false, beside(shape(BACK_FORK).centre!, 0.005), SEAM),
+      ...(side === "L"
+        ? [on(true, [[0.036, 1.0], [0.036, 0.905], [0.024, 0.878], [0.004, 0.866]], { width: 0.006, height: 0.0014 })]
+        : [on(true, marks.coin.slice(1, 3), { width: 0.005, height: 0.0014 })]),
+    ]),
+    studs: [
+      { piece: "frontL", at: [0.009, 1.024], radius: 0.0088, height: 0.0036, lift: 0.0042 },
+      ...(["L", "R"] as const).flatMap((side) =>
+        forSide(side, rivets).map((at) => ({ piece: `front${side}`, at, radius: 0.0046, height: 0.0022, lift: 0.0012 })),
+      ),
+    ],
+    rings: [{ piece: "frontR", at: [-0.078, 0.996], width: 0.027, drop: 0.021, like: 0 }],
     sheet: {
       width: 1.57,
       height: 1.1,

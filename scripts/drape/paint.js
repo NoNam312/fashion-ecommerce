@@ -85,12 +85,18 @@ const FRONT_POCKET = bend([0.105, 1.002], [0.108, 0.935], [0.222, 0.925]);
 const BACK_POCKET = [[0.056, 0.95], [0.06, 0.835], [0.118, 0.805], [0.176, 0.835], [0.18, 0.95]];
 const YOKE = [[0, 0.9645], [0.24, 0.994]];
 
+/** Where the details sit on one pair. The design's own marks win over the faded baggy jeans' ones. */
+const jeansCut = (job) => ({ fly: FLY, pocket: FRONT_POCKET, back: BACK_POCKET, yoke: YOKE, ...job.marks });
+/** Shrinks a line towards a point, for a second row of stitching inside a pocket. */
+const shrink = (points, [cx, cy], sx, sy) => points.map(([x, y]) => [cx + (x - cx) * sx, cy + (y - cy) * sy]);
+
 function eachJeanPiece(job, visit) {
   for (const { name, edges } of job.edges) visit(name, edges, name.endsWith("L") ? 1 : -1, name.startsWith("front"));
 }
 
 /** Raised and sunk detail: 128 is flat. */
 function jeansRelief(ctx, job, scale) {
+  const cut = jeansCut(job);
   eachJeanPiece(job, (name, edges, side, front) =>
     onPiece(ctx, job, scale, name, () => {
       // Mirrored pieces run clockwise, so their inside is on the other hand.
@@ -112,13 +118,14 @@ function jeansRelief(ctx, job, scale) {
       ctx.fillStyle = "#a0a0a0";
       ctx.fillRect(-0.02, 1.006, 0.3, 0.06);
       if (front) {
-        line(ctx, inset(FRONT_POCKET, -0.004), "#9c9c9c", 0.009);
-        line(ctx, FRONT_POCKET, "#383838", 0.002);
-        if (side === 1) line(ctx, FLY, "#9a9a9a", 0.006);
+        if (cut.coin && side === -1) patch(cut.coin);
+        line(ctx, inset(cut.pocket, -0.004), "#9c9c9c", 0.009);
+        line(ctx, cut.pocket, "#383838", 0.002);
+        if (side === 1) line(ctx, cut.fly, "#9a9a9a", 0.006);
       } else {
-        patch(BACK_POCKET);
-        line(ctx, YOKE, "#a0a0a0", 0.012);
-        line(ctx, YOKE, "#444", 0.002);
+        patch(cut.back);
+        line(ctx, cut.yoke, "#a0a0a0", 0.012);
+        line(ctx, cut.yoke, "#444", 0.002);
       }
     }),
   );
@@ -217,7 +224,8 @@ function jeansFade(ctx, job, scale) {
 }
 
 function jeansThread(ctx, job, scale) {
-  const thread = "rgba(186,172,150,.92)";
+  const cut = jeansCut(job);
+  const { yarn: thread, chevrons } = DENIM[job.slug];
   eachJeanPiece(job, (name, edges, side, front) =>
     onPiece(ctx, job, scale, name, () => {
       const rows = (points, ...offsets) => offsets.forEach((by) => stitch(ctx, inset(points, side * by), thread));
@@ -229,23 +237,107 @@ function jeansThread(ctx, job, scale) {
       stitch(ctx, [[0, 1.009], [0.25, 1.009]], thread);
       stitch(ctx, [[0, 1.039], [0.25, 1.039]], thread);
       if (front) {
-        stitch(ctx, inset(FRONT_POCKET, -0.0035), thread);
-        stitch(ctx, inset(FRONT_POCKET, -0.0095), thread);
+        if (cut.coin && side === -1) {
+          stitch(ctx, cut.coin.slice(0, 2).map(([x, y]) => [x + 0.003, y]), thread);
+          stitch(ctx, cut.coin.slice(2).map(([x, y]) => [x - 0.003, y]), thread);
+          for (const down of [0.004, 0.0095]) stitch(ctx, cut.coin.slice(1, 3).map(([x, y]) => [x, y - down]), thread);
+        }
+        stitch(ctx, inset(cut.pocket, -0.0035), thread);
+        stitch(ctx, inset(cut.pocket, -0.0095), thread);
         if (side === 1) {
-          stitch(ctx, FLY, thread);
-          stitch(ctx, FLY.map(([x, y]) => [x + 0.006, y - 0.002]), thread);
+          stitch(ctx, cut.fly, thread);
+          stitch(ctx, cut.fly.map(([x, y]) => [x + 0.006, y - 0.002]), thread);
         }
       } else {
-        const inner = BACK_POCKET.map(([x, y]) => [0.117 + (x - 0.117) * 0.94, 0.885 + (y - 0.885) * 0.955]);
-        const inner2 = BACK_POCKET.map(([x, y]) => [0.117 + (x - 0.117) * 0.85, 0.885 + (y - 0.885) * 0.885]);
-        stitch(ctx, inner, thread);
-        stitch(ctx, inner2, thread);
-        stitch(ctx, [[0.06, 0.947], [0.174, 0.947]], thread);
-        // Double chevron from the listing.
-        stitch(ctx, [[0.072, 0.862], [0.117, 0.834], [0.162, 0.862]], thread);
-        stitch(ctx, [[0.072, 0.87], [0.117, 0.842], [0.162, 0.87]], thread);
-        stitch(ctx, YOKE.map(([x, y]) => [x, y + 0.004]), thread);
-        stitch(ctx, YOKE.map(([x, y]) => [x, y + 0.01]), thread);
+        if (chevrons) {
+          stitch(ctx, shrink(cut.back, [0.117, 0.885], 0.94, 0.955), thread);
+          stitch(ctx, shrink(cut.back, [0.117, 0.885], 0.85, 0.885), thread);
+          stitch(ctx, [[0.06, 0.947], [0.174, 0.947]], thread);
+          // Double chevron from the listing.
+          stitch(ctx, [[0.072, 0.862], [0.117, 0.834], [0.162, 0.862]], thread);
+          stitch(ctx, [[0.072, 0.87], [0.117, 0.842], [0.162, 0.87]], thread);
+        } else {
+          const [left, right] = [cut.back[0], cut.back.at(-1)];
+          for (const by of [0.0035, 0.0095]) {
+            stitch(ctx, inset(cut.back, by), thread);
+            stitch(ctx, [[left[0], left[1] - by * 1.6], [right[0], right[1] - by * 1.6]], thread);
+          }
+        }
+        stitch(ctx, cut.yoke.map(([x, y]) => [x, y + 0.004]), thread);
+        stitch(ctx, cut.yoke.map(([x, y]) => [x, y + 0.01]), thread);
+      }
+    }),
+  );
+}
+
+/** Sandy tint over the thighs and seat that stops at the knee, on teal-grey denim with a turned hem. */
+function vintageFade(ctx, job, scale) {
+  const next = random(57);
+  const { glow, worn } = fadeBrushes(ctx, next);
+  const cut = jeansCut(job);
+  // Soft edges come from stacked strokes: blurring each one overloads the browser.
+  const streak = (from, via, to, strength, width, soft) => {
+    const path = bend(from, via, to, 30);
+    path.slice(1).forEach((p, k) => {
+      // Broken up along its length, like real wear.
+      const alpha = (strength * Math.sin(((k + 1) / 31) * Math.PI) * (0.35 + 1.3 * noise(p[0] * 45 + from[1] * 900, p[1] * 60))) / 4;
+      for (const more of [-0.5, 0.5, 1.5, 2.5]) line(ctx, [path[k], p], `rgba(255,255,255,${alpha})`, width + soft * more);
+    });
+  };
+  eachJeanPiece(job, (name, edges, side, front) =>
+    onPiece(ctx, job, scale, name, () => {
+      ctx.save();
+      ctx.scale(side, 1);
+      if (front) {
+        // Strongest just above the knee, with a fairly sudden lower edge.
+        glow(0.118, 0.555, 0.14, 0.17, 0.03, 0.44);
+        glow(0.13, 0.51, 0.115, 0.1, 0, 0.36);
+        glow(0.12, 0.72, 0.17, 0.2, 0, 0.27);
+        glow(0.235, 0.55, 0.06, 0.19, 0, 0.3);
+        glow(0.12, 0.83, 0.13, 0.085, 0, 0.18);
+        // Soft whiskers across the hip.
+        for (let i = 0; i < 17; i++) {
+          const y = 0.915 - i * 0.0115 + (next() - 0.5) * 0.012;
+          const from = 0.015 + next() * 0.07;
+          streak([from, y - 0.014 - next() * 0.008], [0.11, y + (next() - 0.4) * 0.016], [from + 0.09 + next() * 0.12, y + (next() - 0.2) * 0.016], 0.07 + next() * 0.13, 0.005 + next() * 0.005, 0.0042);
+        }
+      } else {
+        glow(0.105, 0.79, 0.13, 0.13, 0, 0.42);
+        glow(0.075, 0.74, 0.085, 0.115, 0.1, 0.34);
+        glow(0.115, 0.845, 0.075, 0.06, 0, 0.2);
+        glow(0.235, 0.56, 0.035, 0.17, 0, 0.24);
+        // Honeycomb creases behind the knee.
+        for (let i = 0; i < 12; i++) {
+          const y = 0.51 - i * 0.0118 + (next() - 0.5) * 0.008;
+          const from = -0.02 + next() * 0.09;
+          streak([from, y + (next() - 0.5) * 0.012], [0.1, y + (next() - 0.6) * 0.016], [from + 0.09 + next() * 0.11, y + (next() - 0.4) * 0.014], 0.08 + next() * 0.12, 0.0035 + next() * 0.003, 0.003);
+        }
+      }
+      ctx.restore();
+      worn(inset(edges.outer, side * 0.012), 0.24, 0.0024);
+      worn(inset(edges.inner, side * 0.012), 0.24, 0.0024);
+      worn(inset(edges.centre, side * 0.012), 0.24, 0.0024);
+      worn(inset(edges.hem, side * 0.0015), 0.62, 0.0032);
+      worn(inset(edges.hem, side * 0.021), 0.42, 0.0028);
+      // Roping: short slanted rubs where the turned hem twists.
+      const [a, b] = edges.hem;
+      for (let i = 0; i < 46; i++) {
+        const x = mix(a[0], b[0], (i + next() * 0.5) / 46);
+        line(ctx, [[x, a[1] + 0.003], [x + side * 0.005, a[1] + 0.018]], `rgba(255,255,255,${0.12 + next() * 0.26})`, 0.0026);
+      }
+      ctx.scale(side, 1);
+      worn([[0, 1.0425], [0.24, 1.0425]], 0.42, 0.0024);
+      worn([[0, 1.0055], [0.24, 1.0055]], 0.36, 0.0024);
+      if (front) {
+        line(ctx, cut.pocket, "rgba(255,255,255,.5)", 0.0026);
+        worn(cut.pocket, 0.3, 0.0022);
+        if (side === 1) worn(inset(cut.fly, 0.003), 0.34, 0.0024);
+        else worn(cut.coin.slice(1, 3), 0.45, 0.0022);
+        for (const x of [0.078, 0.15]) for (const by of [-0.0048, 0.0048]) line(ctx, [[x + by, 0.994], [x + by, 1.043]], "rgba(255,255,255,.2)", 0.0016);
+      } else {
+        worn(cut.back, 0.46, 0.0026);
+        line(ctx, [cut.back[0], cut.back.at(-1)], "rgba(255,255,255,.34)", 0.0026);
+        worn(cut.yoke, 0.36, 0.0028);
       }
     }),
   );
@@ -277,7 +369,8 @@ function paintStuds(ctx, job, scale) {
 
 /** Each pair of denim trousers: its painters, its dark, middle and pale dye, how streaky the yarn is, and how speckled. */
 const DENIM = {
-  "faded-baggy-jeans": { relief: jeansRelief, fade: jeansFade, thread: jeansThread, tones: [[48, 49, 54], [112, 107, 102], [208, 203, 196]], streak: 1, speck: 1 },
+  "faded-baggy-jeans": { relief: jeansRelief, fade: jeansFade, thread: jeansThread, tones: [[48, 49, 54], [112, 107, 102], [208, 203, 196]], streak: 1, speck: 1, yarn: "rgba(186,172,150,.92)", chevrons: true },
+  "vintage-wash-baggy-jeans": { relief: jeansRelief, fade: vintageFade, thread: jeansThread, tones: [[60, 64, 68], [112, 111, 104], [184, 173, 148]], streak: 0.6, speck: 2.4, yarn: "rgba(150,140,115,.72)" },
 };
 
 // ---------------------------------------------------------------- long sleeve
