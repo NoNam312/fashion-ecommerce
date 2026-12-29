@@ -1,5 +1,6 @@
-import { PropertyBinding, Vector3 } from "three";
+import { Box3, PropertyBinding, Vector3, type Mesh } from "three";
 import { describe, expect, it } from "vitest";
+import { FINISHES, createHelmet, isFinish, type Finish } from "./helmet";
 import { BONE_NAMES, JOINTS, REGIONS, jointAt, mirrorName } from "./skeleton";
 import { createStandIn } from "./standIn";
 
@@ -29,7 +30,8 @@ describe("stand-in figure", () => {
   });
 
   it("stays inside the avatar triangle budget", () => {
-    const triangles = figure.meshes.reduce((sum, mesh) => sum + mesh.geometry.index!.count / 3, 0);
+    const meshes = [...figure.meshes, ...(figure.helmet.group.children as Mesh[])];
+    const triangles = meshes.reduce((sum, mesh) => sum + mesh.geometry.index!.count / 3, 0);
     expect(triangles).toBeLessThanOrEqual(35_000);
   });
 
@@ -68,5 +70,27 @@ describe("stand-in figure", () => {
       expect(agree / (index.count / 3), name).toBeGreaterThan(0.95);
       expect(outward / (index.count / 3), name).toBeGreaterThan(0.8);
     }
+  });
+});
+
+describe("helmet", () => {
+  it.each(Object.keys(FINISHES) as Finish[])("builds a sensible size in %s", (finish) => {
+    const size = new Box3().setFromObject(createHelmet(finish).group).getSize(new Vector3());
+    expect(size.x).toBeGreaterThan(0.23);
+    expect(size.x).toBeLessThan(0.29);
+    expect(size.y).toBeGreaterThan(0.24);
+    expect(size.y).toBeLessThan(0.3);
+    expect(size.z).toBeGreaterThan(0.28);
+    expect(size.z).toBeLessThan(0.35);
+  });
+
+  it("rides on the head bone", () => {
+    const figure = createStandIn();
+    expect(figure.helmet.group.parent).toBe(figure.bones.get("head"));
+  });
+
+  it("only accepts known finishes from the address bar", () => {
+    expect(isFinish("chrome")).toBe(true);
+    for (const value of ["gold", "toString", "", null]) expect(isFinish(value)).toBe(false);
   });
 });

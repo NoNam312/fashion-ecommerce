@@ -2,7 +2,7 @@
 
 Working title: **Y2K Fit Room** (placeholder, final name undecided)
 
-An online clothing store where shoppers dress a living 3D character before they buy. Items are curated from AliExpress and shipped by the supplier. The 3D fitting room is the product's main draw; the shop around it stays simple.
+An online clothing store where shoppers dress a living 3D character before they buy. Items are curated from AliExpress and shipped by the supplier straight to the customer. We never hold stock. The 3D fitting room is the product's main draw; the shop around it stays simple.
 
 **The question the site answers:** "Does this piece match my aesthetic, and does it work with the rest of the fit?"
 It does **not** answer "will this fit my body?" Never write copy or UI that implies it does.
@@ -51,7 +51,7 @@ Each vibe is a theme applied to scene and UI together. Starter set, to be refine
 ### The character
 - One androgynous figure with realistic proportions, a **full-face biker helmet and no visible face**. This avoids the uncanny valley, hides skin and hair work, and gives the brand a mascot.
 - The helmet is our own design: round 2 in `docs/concepts/character.html`. One model, three finishes: `black` (default), `chrome`, `pearl`.
-- Shoppers choose the finish. Changing vibe never overrides their choice.
+- Shoppers choose the finish (`?helmet=chrome` until Phase 1 adds the picker). Changing vibe never overrides their choice.
 - The helmet and undersuit are part of the character, not products. The UI must not present them as for sale.
 - Sold headwear uses the `head` slot and replaces the helmet, which needs a plain faceless head underneath. Build that only once we sell headwear.
 - One body for v1. A second body roughly doubles garment fitting work, so it waits until Phase 5.
@@ -135,6 +135,7 @@ Spring bones that exist only on a garment (strings, hems) are the exception: att
 - `GLTFLoader` strips some characters from names (`mixamorig:Hips` becomes `mixamorigHips`). Rename bones cleanly in Blender instead.
 - Always pass `bindMatrix` to `bind()`. Leaving it out recalculates the bone inverses and distorts the garment.
 - Run the mixer, then gaze, then springs, in **one** `useFrame` in `Avatar.tsx`. If gaze runs before the mixer, the clip overwrites it.
+- The mixer skips bones whose clip value has not changed, so put back the pre-gaze rotations before each mixer update (`gaze.undo()`), or gaze builds up.
 - A non-zero `useFrame` priority turns off automatic rendering in React Three Fiber. Leave it at 0.
 - Skinned meshes can vanish at screen edges because of stale bounds. Set `frustumCulled = false` on avatar and garments.
 - Dispose geometry, materials and textures when a garment leaves the cache. Keep about the last 8.
@@ -177,6 +178,8 @@ Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the sce
 
 ## Sourcing and orders
 
+- Pick pieces that suit our vibes first, then model them for the character.
+- A sample is **one unit per item**, for checking quality, colour and measurements and taking our own photos. It is not stock.
 - Curate by hand. Every item needs a vibe tag, a consistent supplier history, size chart in centimetres, and a sample we have handled.
 - **No counterfeits.** Reject anything with a brand logo, character, team or band name, or a copied designer print. This is common in Y2K listings.
 - Launch with **manual fulfilment**: customer pays us, we place the AliExpress order, and paste tracking into the admin page.
@@ -218,7 +221,7 @@ Notes for building, not legal advice. Confirm with a professional before launch.
 | **0. Proof** | Project setup, avatar with base idle and gaze, 2 tops and 1 bottom made from real listings | Swapping works mid-animation with no visible clipping, and we know the hours per garment |
 | **1. Alive** | All 5 idle layers, slots, helmet finish picker, turn and zoom, 2 vibes, both light modes | Someone new watches for 60 s and doesn't call it stiff or looping |
 | **2. Shop** | Catalogue, product pages, cart, Stripe test mode, shareable fits, no-WebGL fallback | A full test purchase works on a phone with 3D disabled |
-| **3. Stock** | Samples, 12+ wearable items, own photos, all 4 vibes, policies | Every item reviewed against its sample |
+| **3. Range** | Samples, 12+ wearable items, own photos, all 4 vibes, policies | Every item reviewed against its sample |
 | **4. Launch** | Live payments, manual fulfilment admin, analytics, performance pass | 5 real orders delivered to people we know |
 | **5. Grow** | AliExpress API, second body, saved fits, more vibes | Only if Phase 4 numbers justify it |
 

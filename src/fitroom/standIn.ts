@@ -9,11 +9,12 @@ import {
   Uint16BufferAttribute,
   Vector3,
 } from "three";
+import { DEFAULT_FINISH, createHelmet, type Finish } from "./helmet";
 import { BONE_NAMES, createBones, jointAt, mirrorName, type Region } from "./skeleton";
 
 /**
  * Development stand-in for the avatar, built in code on the real skeleton.
- * It is not the character design. Phase 0, Part 6 replaces it with a modelled GLB.
+ * The body is not the final design. Phase 0, Part 6 replaces it with a modelled GLB.
  */
 
 export type BodyPart = Region | "head" | "hands";
@@ -57,8 +58,8 @@ const TORSO: Loft = {
     { t: 1.22, ru: 0.142, rv: 0.098 },
     { t: 1.32, ru: 0.166, rv: 0.112 },
     { t: 1.38, ru: 0.184, rv: 0.107 },
-    { t: 1.43, ru: 0.176, rv: 0.09 },
-    { t: 1.47, ru: 0.105, rv: 0.068 },
+    { t: 1.43, ru: 0.18, rv: 0.088 },
+    { t: 1.468, ru: 0.118, rv: 0.066 },
     { t: 1.51, ru: 0.054, rv: 0.055 },
     { t: 1.6, ru: 0.05, rv: 0.052 },
   ],
@@ -76,33 +77,15 @@ const TORSO: Loft = {
   ],
 };
 
-const HEAD: Loft = {
-  origin: new Vector3(),
-  direction: Y,
-  up: Z,
-  rings: [
-    { t: 1.553, ru: 0.02, rv: 0.024, centre: [0, 0, 0.012] },
-    { t: 1.562, ru: 0.044, rv: 0.052, centre: [0, 0, 0.012] },
-    { t: 1.6, ru: 0.066, rv: 0.082, centre: [0, 0, 0.01] },
-    { t: 1.655, ru: 0.077, rv: 0.097, centre: [0, 0, 0.006] },
-    { t: 1.71, ru: 0.078, rv: 0.099 },
-    { t: 1.755, ru: 0.062, rv: 0.08 },
-    { t: 1.778, ru: 0.034, rv: 0.044 },
-    { t: 1.783, ru: 0.008, rv: 0.01 },
-  ],
-  influences: [{ bone: "head", from: 0, blend: 0 }],
-  parts: [{ part: "head", until: Infinity }],
-};
-
 const ARM: Loft = {
   origin: shoulder,
   direction: armDirection,
   up: Z,
   rings: [
-    { t: -0.045, ru: 0.012, rv: 0.012 },
-    { t: -0.036, ru: 0.034, rv: 0.036 },
-    { t: -0.01, ru: 0.05, rv: 0.056 },
-    { t: 0.05, ru: 0.051, rv: 0.057 },
+    { t: -0.045, ru: 0.01, rv: 0.012 },
+    { t: -0.036, ru: 0.026, rv: 0.034 },
+    { t: -0.01, ru: 0.042, rv: 0.053 },
+    { t: 0.05, ru: 0.048, rv: 0.056 },
     { t: 0.15, ru: 0.044, rv: 0.048 },
     { t: 0.25, ru: 0.037, rv: 0.04 },
     { t: 0.33, ru: 0.038, rv: 0.041 },
@@ -296,17 +279,7 @@ function buildLoft(loft: Loft, mirrored: boolean): { part: BodyPart; geometry: B
   });
 }
 
-/** Lowers the arms from the A-pose and softens the joints. Part 3 replaces this with the idle. */
-function relax(bone: (name: string) => { rotation: { set(x: number, y: number, z: number): void } }) {
-  bone("upper_arm_l").rotation.set(0.04, 0, -0.58);
-  bone("upper_arm_r").rotation.set(-0.03, 0, 0.6);
-  bone("forearm_l").rotation.set(-0.22, 0, -0.06);
-  bone("forearm_r").rotation.set(-0.28, 0, 0.06);
-  bone("fingers_l").rotation.set(0, 0, -0.18);
-  bone("fingers_r").rotation.set(0, 0, 0.18);
-}
-
-export function createStandIn() {
+export function createStandIn(finish: Finish = DEFAULT_FINISH) {
   const bones = createBones();
   const group = new Group();
   group.name = "avatar";
@@ -314,10 +287,11 @@ export function createStandIn() {
   group.updateMatrixWorld(true);
 
   const skeleton = new Skeleton([...bones.values()]);
-  const material = new MeshStandardMaterial({ color: "#d3d5d8", roughness: 0.48, metalness: 0.05 });
+  const material = new MeshStandardMaterial({ color: "#4c4e52", roughness: 0.55 });
 
-  const shapes = [
-    ...[TORSO, HEAD].flatMap((loft) => buildLoft(loft, false)),
+
+  const shapes: { part: BodyPart; geometry: BufferGeometry }[] = [
+    ...buildLoft(TORSO, false),
     ...[ARM, THUMB, LEG, FOOT].flatMap((loft) => [...buildLoft(loft, false), ...buildLoft(loft, true)]),
   ];
   const meshes = shapes.map(({ part, geometry }) => {
@@ -333,16 +307,22 @@ export function createStandIn() {
     return mesh;
   });
 
-  relax((name) => bones.get(name)!);
+  // The helmet is rigid, so it simply rides on the head bone.
+  const helmet = createHelmet(finish);
+  const [headX, headY, headZ] = jointAt("head");
+  helmet.group.position.set(-headX, 1.677 - headY, 0.008 - headZ);
+  bones.get("head")!.add(helmet.group);
 
   return {
     group,
+    helmet,
     bones,
     skeleton,
     meshes,
     dispose() {
       meshes.forEach((mesh) => mesh.geometry.dispose());
       material.dispose();
+      helmet.dispose();
       skeleton.dispose();
     },
   };

@@ -49,7 +49,7 @@ export function FitRoomStage() {
   return (
     <div
       role="img"
-      aria-label="A plain grey mannequin standing and facing you"
+      aria-label="A figure in a full-face biker helmet and dark undersuit, standing and facing you"
       data-stage={live ? "live" : "poster"}
       className="relative size-full overflow-hidden"
     >
