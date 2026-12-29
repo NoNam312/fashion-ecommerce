@@ -19,3 +19,4 @@ pnpm dev
 | `pnpm lint` | ESLint |
 | `pnpm test` | Unit tests |
 | `pnpm e2e` | Builds, then runs browser tests at desktop and phone sizes |
+| `pnpm poster` | Re-captures the still image shown without 3D (needs `pnpm dev` running) |

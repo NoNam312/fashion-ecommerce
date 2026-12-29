@@ -7,7 +7,7 @@ One part at a time. Each part is checked, committed and pushed before the next s
 | Part | Build | Done when | Needs from the owner |
 |---|---|---|---|
 | **1. Setup** ✅ | Next.js, strict TypeScript, Tailwind, lint, unit and browser tests | All commands pass and the page loads on desktop and phone widths | – |
-| **2. Stage** | Canvas loaded client-side only, neutral lights, a stand-in figure built in code on the final skeleton, still image when WebGL is missing | The figure renders, and the page still works with WebGL off | Agree the bone names |
+| **2. Stage** ✅ | Canvas loaded client-side only, neutral lights, a stand-in figure built in code on the final skeleton, still image when WebGL is missing | The figure renders, and the page still works with WebGL off | Agree the bone names (`skeleton.md`) before Part 6 |
 | **3. Life** | Base idle and cursor gaze in one per-frame update, reduced motion, pause when hidden | The figure is never frozen, and gaze is clamped and smooth | – |
 | **4. Swapping** | Outfit store, garment load, rebind by bone name, cache and dispose | Test garments swap mid-animation without a gap | – |
 | **5. Model checks** | `pnpm models:optimise` and `pnpm models:check` | A model that breaks a budget or bone name fails the check | – |
