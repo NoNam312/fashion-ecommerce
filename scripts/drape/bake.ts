@@ -389,7 +389,7 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
     }) as [number, number, number, number];
     index.push(a, b, c, c, b, d);
   }
-  for (const { piece: name, at: from, width, length } of design.pulls ?? []) {
+  for (const { piece: name, at: from, width, length, lies } of design.pulls ?? []) {
     const piece = design.pieces.findIndex((p) => p.name === name);
     const { at, normal, own } = onCloth(piece, from);
     const side = new Vector3(0, 1, 0).cross(normal).normalize();
@@ -400,7 +400,9 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
           own,
           piece,
           [from[0] + 0.0015 + s! * 0.0012, from[1] + 0.004],
-          at.clone().addScaledVector(side, s! * wide! * width * 0.5).addScaledVector(normal, up!).add(new Vector3(0, -down! * length, 0)),
+          (lies ? onCloth(piece, [from[0], from[1] - down! * length]).at.addScaledVector(normal, 0.003) : at.clone().add(new Vector3(0, -down! * length, 0)))
+            .addScaledVector(side, s! * wide! * width * 0.5)
+            .addScaledVector(normal, up!),
           normal.clone().addScaledVector(side, s! * 0.8),
         ),
       ),

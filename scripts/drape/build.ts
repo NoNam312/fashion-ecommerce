@@ -127,7 +127,7 @@ await mkdir(OUT, { recursive: true });
 await mkdir(CACHE, { recursive: true });
 
 // From the skin out: each is draped over the ones before it.
-for (const design of [baggyJeans(), longSleeve(), zipHoodie()]) {
+for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true)]) {
   const { slug } = design;
   if (only.length > 0 && !only.includes(slug)) continue;
   const under: { at: Vector3; out: Vector3 }[] = [];

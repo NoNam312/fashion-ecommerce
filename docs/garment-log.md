@@ -7,5 +7,6 @@ These are computer working times, start to finish, including waiting for answers
 | Garment | Date | Time | Shape | Notes |
 |---|---|---|---|---|
 | Faded zip hoodie | 2026-12-29 | about 1 h | New: `zipHoodie()` | First hoodie. Most of the time went on getting the hood to lie flat and matching the hang to a worn photo. Later hoodies reuse the shape. |
+| Ripped faded zip hoodie | 2026-12-29 | about 20 min | Reused: `zipHoodie(true)` | Same cut, so the time went on the slashes, frayed edges, raw frills and bleaching. |
 
 The tribal long sleeve and faded baggy jeans were made before this log started, so their times are not known.

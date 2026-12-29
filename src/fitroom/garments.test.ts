@@ -204,8 +204,8 @@ describe("attaching a garment", () => {
     expect(poking).toEqual([]);
   }, 30_000);
 
-  it("keeps the jeans inside the hoodie, and the hood clear of the helmet, through the whole idle", async () => {
-    const { figure, worn, posed, play } = await wearing("faded-zip-hoodie", "faded-baggy-jeans");
+  it.each(["faded-zip-hoodie", "ripped-faded-zip-hoodie"])("keeps the jeans inside the %s, and its hood clear of the helmet, through the whole idle", async (slug) => {
+    const { figure, worn, posed, play } = await wearing(slug, "faded-baggy-jeans");
     const [hoodie, jeans] = worn;
     const helmets = figure.helmet.group.children as Mesh[];
     expect(helmets.length).toBeGreaterThan(0);
@@ -288,7 +288,7 @@ describe("swapping", () => {
     expect(springs.bottom.cover.value).toBe(UNCOVERED);
   });
 
-  it("shows a white undershirt at the neck and hem of a hoodie, and the top's own colours without it", async () => {
+  it.each(["faded-zip-hoodie", "ripped-faded-zip-hoodie"])("shows a white undershirt at the neck and hem of the %s, and the top's own colours without it", async (slug) => {
     const { bones, group } = createStandIn();
     const springs = new Springs(bones);
     const wardrobe = new Wardrobe({ bones, body: group, springs, setHidden: () => {}, load: readGlb });
@@ -296,12 +296,14 @@ describe("swapping", () => {
     await wardrobe.wear("top", item("tribal-long-sleeve"));
     expect(springs.top.tuck.value.toArray()).toEqual([0, 0.015, 0]);
     const topHem = springs.bottom.cover.value;
-    await wardrobe.wear("outer", item("faded-zip-hoodie"));
+    await wardrobe.wear("outer", item(slug));
     const { x: neck, y: from, z: white } = springs.top.tuck.value;
     expect(neck).toBeGreaterThan(0);
     expect(white).toBe(1);
     // The top has to be the longer one, or no white would show below the band.
     expect(from - topHem).toBeGreaterThan(0.03);
+    // The white starts at the band. A long zip pull once counted as the hem and left a gap.
+    expect(from).toBeCloseTo(0.841, 2);
     // The undershirt hangs from a ring the size of the hips.
     const { z: halfWidth, w: halfDepth } = springs.top.grip.value;
     expect(halfWidth).toBeGreaterThan(0.15);

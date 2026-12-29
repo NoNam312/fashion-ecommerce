@@ -24,8 +24,8 @@ export type Design = {
   lining?: { pieces: string[]; colour: string; swatch: Point };
   /** A sewn-in neck label, on the inside. `at` is the middle of its top edge. */
   label?: { piece: string; at: Point; width: number; height: number; swatch: Point };
-  /** Zip pulls, hanging straight down from a point on the cloth. */
-  pulls?: { piece: string; at: Point; width: number; length: number }[];
+  /** Zip pulls, hanging straight down from a point on the cloth. `lies` lays one on the cloth below it instead. */
+  pulls?: { piece: string; at: Point; width: number; length: number; lies?: boolean }[];
   /** Bones that must not pull on a point, even after smoothing. */
   keepOut?: (bone: string, pieces: string[], standing: Vector3) => boolean;
   trims: Trim[];
@@ -393,7 +393,7 @@ export function baggyJeans(): Design {
 }
 
 /** Zip hoodie, hood down. No size chart on the listing: cut from the photo's proportions, 66 cm across to go over a loose top. */
-export function zipHoodie(): Design {
+export function zipHoodie(ripped = false): Design {
   const HPS = 1.505;
   const y = (down: number) => HPS - down;
   const mirror = (edges: Piece["edges"]) => Object.fromEntries(Object.entries(edges).map(([k, line]) => [k, line.map(([px, py]): Point => [-px, py])]));
@@ -472,7 +472,7 @@ export function zipHoodie(): Design {
   };
 
   const CUFF = 0.062;
-  const [cap, bicep, cuff, long] = [0.066, 0.272, 0.132, 0.566];
+  const [cap, bicep, cuff, long] = [0.066, 0.272, 0.132, ripped ? 0.59 : 0.566];
   const capHalf = curve([[0, 0], [0.09, -0.008], [0.182, -0.038], [bicep, -cap]]);
   const under = curve([[bicep, -cap], [0.232, -0.26], [0.19, -0.42], [0.15, CUFF - long + 0.01], [cuff, CUFF - long - 0.004], [cuff, -long]]);
   const CUFF_AT = WRIST + 0.012;
@@ -551,10 +551,28 @@ export function zipHoodie(): Design {
     pocket: [[0.012, BAND + 0.262], [0.142, BAND + 0.262], [0.196, BAND + 0.082], [0.167, BAND]],
     opening: [[0.142, BAND + 0.262], [0.196, BAND + 0.082]],
   };
+  if (ripped) {
+    const opening = curve([[0.166, BAND + 0.227], [0.178, BAND + 0.15], [0.197, BAND + 0.1], [0.224, BAND + 0.055]]);
+    marks.opening = opening;
+    marks.slit = [[0.224, BAND + 0.055], [0.203, BAND]];
+    marks.pocket = [[0.012, BAND + 0.227], ...opening, [0.203, BAND]];
+    // Seams left raw on the outside: they wander, and the painter frays them along the same lines.
+    const wander = (from: Point, to: Point, seed: number) => {
+      const steps = Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.0165);
+      return Array.from({ length: steps + 1 }, (_, i): Point => {
+        const t = i / steps;
+        return [mix(from[0], to[0], t), mix(from[1], to[1], t) + 0.0022 * Math.sin(i * 1.7 + seed) + 0.0016 * Math.sin(i * 0.9 + seed * 2)];
+      });
+    };
+    marks.rawPocket = wander([0.012, BAND + 0.231], [0.17, BAND + 0.231], 1);
+    marks.rawBand = wander([0.012, -0.012], [half, -0.012], 2);
+    marks.rawBack = wander([-half, -0.012], [half, -0.012], 3);
+    marks.rawCuff = wander([-cuff, CUFF - long - 0.01], [cuff, CUFF - long - 0.01], 4);
+  }
   const zipRow = { width: 0.0048, height: 0.0012, flat: true };
   const slider = { width: 0.0052, height: 0.0062, flat: true };
   return {
-    slug: "faded-zip-hoodie",
+    slug: ripped ? "ripped-faded-zip-hoodie" : "faded-zip-hoodie",
     pieces: [
       { name: "frontL", edges: frontEdges, place: around(0.33, true, 0.03) },
       { name: "frontR", edges: mirror(frontEdges), place: around(0.33, true, 0.03) },
@@ -597,14 +615,15 @@ export function zipHoodie(): Design {
     // The hood has to lie clear of the helmet, which tips back when the character looks up.
     clear: { at: [0, 1.685, 0.012], radii: [0.16, 0.165, 0.18] },
     grain: 0.0185,
-    colour: "#80678f",
+    colour: ripped ? "#7c6a67" : "#80678f",
     marks,
     metal: true,
-    // Seen in the photo: a plain violet lining in the hood and a small white label at the neck.
-    lining: { pieces: ["hoodL", "hoodR"], colour: "#52447f", swatch: [0.52, 0.2] },
+    // Seen in the photos: a plain lining in the hood and a small white label at the neck.
+    lining: { pieces: ["hoodL", "hoodR"], colour: ripped ? "#65514d" : "#52447f", swatch: [0.52, 0.2] },
     label: { piece: "back", at: [0, y(0.03)], width: 0.034, height: 0.044, swatch: [0.6, 0.2] },
-    pulls: ([["front", marks.slider![0]![1] + 0.002], ["band", marks.bandSlider![0]![1] + 0.002]] as const).map(([piece, at]) => ({ piece: `${piece}L`, at: [0.001, at], width: 0.0055, length: 0.017 })),
-    trims: (["L", "R"] as const).flatMap((end): Trim[] => {
+    pulls: ([["front", marks.slider![0]![1] + 0.002], ["band", marks.bandSlider![0]![1] + 0.002]] as const).map(([piece, at]) => ({ piece: `${piece}L`, at: [0.001, at], // The lower one stays short: the page takes the lowest point of the body as the hem.
+      ...(ripped ? { width: 0.0075, length: piece === "band" ? 0.017 : 0.024, lies: piece === "front" } : { width: 0.0055, length: 0.017 }) })),
+    trims: [...(ripped ? [{ piece: "bandB", line: marks.rawBack!, width: 0.018, height: 0.0052 }] : []), ...(["L", "R"] as const).flatMap((end): Trim[] => {
       const lay = (piece: string, line: Point[], size: Omit<Trim, "piece" | "line">): Trim => ({ piece: `${piece}${end}`, line: forSide(end, line), ...size });
       return [
         // The zip sits in a groove between two welts.
@@ -614,11 +633,22 @@ export function zipHoodie(): Design {
         lay("band", [[0.0068, -deep], [0.0068, 0]], { width: 0.0085, height: 0.0036 }),
         lay("front", marks.slider!, slider),
         lay("band", marks.bandSlider!, slider),
-        lay("front", marks.pocket!, { width: 0.008, height: 0.0028 }),
+        ...(ripped
+          ? [
+              lay("front", beside(marks.opening!, -0.009), { width: 0.022, height: 0.003, flat: true }),
+              lay("front", beside(marks.slit!, -0.007), { width: 0.016, height: 0.0032, flat: true }),
+              lay("front", marks.rawPocket!, { width: 0.011, height: 0.0062 }),
+              lay("front", beside(shoulderSeam, -0.012), { width: 0.008, height: 0.003 }),
+              lay("band", marks.rawBand!, { width: 0.018, height: 0.0052 }),
+              lay("sleeve", marks.rawCuff!, { width: 0.018, height: 0.005 }),
+            ]
+          : [lay("front", marks.pocket!, { width: 0.008, height: 0.0028 })]),
         lay("front", beside(armhole, -0.004), { width: 0.007, height: 0.0016 }),
-        lay("hood", [[0.011, 0.004], [0.011, tall - 0.004]], { width: 0.02, height: 0.0026 }),
+        ripped
+          ? lay("hood", [[0.0145, 0.004], [0.0145, tall - 0.004]], { width: 0.028, height: 0.0034, flat: true })
+          : lay("hood", [[0.011, 0.004], [0.011, tall - 0.004]], { width: 0.02, height: 0.0026 }),
       ];
-    }),
+    })],
     fabric: { bend: 0.021, thickness: 0.0175, friction: 0.15 },
     follow: (piece, at, standing) => {
       if (piece.startsWith("hood")) return { chest: 1 };

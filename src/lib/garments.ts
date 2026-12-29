@@ -48,6 +48,15 @@ export const TEST_GARMENTS: readonly Garment[] = [
     whiteUndershirt: true,
   },
   {
+    slug: "ripped-faded-zip-hoodie",
+    name: "Ripped faded zip hoodie",
+    slot: "outer",
+    modelUrl: "/models/test/ripped-faded-zip-hoodie.glb",
+    hides: ["upper_arms", "forearms"],
+    closed: 0.1,
+    whiteUndershirt: true,
+  },
+  {
     slug: "faded-baggy-jeans",
     name: "Faded baggy jeans",
     slot: "bottom",
