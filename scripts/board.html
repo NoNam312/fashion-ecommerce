@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Agent board</title>
+<style>
+  :root { --ink: #16181c; --muted: #5c626b; --line: #e2e4e8; --soft: #f5f6f8; --good: #12703f; --bad: #b3261e; --busy: #1d5fbf; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px clamp(16px, 4vw, 48px) 60px; font: 15px/1.45 system-ui, sans-serif; color: var(--ink); background: #fff; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: -.02em; }
+  h2 { margin: 0; font-size: 16px; }
+  p { margin: 0; }
+  .muted, small { color: var(--muted); font-size: 13px; }
+  .agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 20px 0; }
+  .agent { padding: 16px; border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 6px; align-content: start; }
+  .big { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+  .bar { height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--ink); transition: width .4s; }
+  ol { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; max-height: 172px; overflow: auto; font-size: 13px; }
+  li { display: flex; justify-content: space-between; gap: 12px; }
+  li span:last-child { color: var(--muted); white-space: nowrap; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 16px; }
+  button { font: inherit; cursor: pointer; padding: 7px 14px; border: 1px solid var(--ink); border-radius: 99px; background: #fff; color: var(--ink); }
+  button[aria-pressed=true] { background: var(--ink); color: #fff; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--busy); outline-offset: 2px; }
+  main { display: grid; gap: 26px 20px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  article { display: grid; gap: 7px; align-content: start; }
+  article.rejected .shot img { opacity: .35; }
+  .shot { padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+  .shot img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
+  .shot:has(img + img) img { aspect-ratio: 1 / 2; }
+  .shot:has(img + img) { display: grid; grid-template-columns: 1fr 1fr; }
+  .shot img + img { border-left: 1px solid var(--line); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+  .tags span { padding: 2px 9px; border-radius: 99px; background: var(--soft); }
+  .tags .good { color: var(--good); } .tags .bad { color: var(--bad); } .tags .busy { color: var(--busy); }
+  .pick { display: flex; gap: 8px; }
+  .pick button { flex: 1; padding: 6px; font-size: 14px; }
+  dialog { width: min(1100px, 94vw); max-height: 92vh; border: 0; border-radius: 16px; padding: 22px; }
+  dialog::backdrop { background: rgb(0 0 0 / .45); }
+  .pics { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin: 10px 0 20px; }
+  .pics img { width: 100%; border: 1px solid var(--line); border-radius: 10px; }
+  .doing { font-size: 14px; overflow-wrap: anywhere; }
+  .quiet { color: var(--bad); }
+  #problem { color: var(--bad); }
+</style>
+<h1>Agent board</h1>
+<p class="muted">Nothing is turned into 3D until you approve it here. Updates every few seconds, only on this computer.</p>
+<p id="problem" role="status"></p>
+<section class="agents" aria-label="Agents">
+  <div class="agent"><h2>Stock finder</h2><p class="big" id="stock"></p><div class="bar"><i id="stockBar"></i></div><p class="doing" id="finderNote"></p><p class="muted" id="finderWhen"></p></div>
+  <div class="agent"><h2>3D models</h2><p class="big" id="built"></p><div class="bar"><i id="builtBar"></i></div><p class="doing" id="modelsNote"></p><p class="muted" id="now"></p><p class="muted" id="modelsWhen"></p></div>
+  <div class="agent"><h2>Website</h2><p class="doing" id="websiteNote"></p><p class="muted" id="websiteWhen"></p></div>
+  <div class="agent"><h2>Latest activity</h2><ol id="feed"></ol></div>
+</section>
+<nav aria-label="Filter"></nav>
+<main></main>
+<dialog><form method="dialog"><button>Close</button></form><div id="detail"></div></dialog>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const GOAL = 20;
+  const QUIET = 10; // Minutes without news before the board says so.
+  const WHO = { finder: "Finder", models: "3D", website: "Website" };
+  const FILTERS = {
+    "Waiting for you": (item) => item.status === "found",
+    All: (item) => item.status !== "test",
+    Approved: (item) => item.status === "approved",
+    Rejected: (item) => item.status === "rejected",
+    "3D done": (item) => item.status !== "test" && item.model.state === "done",
+    "Test clothing": (item) => item.status === "test",
+  };
+  let filter = "Waiting for you", data, shown = "";
+
+  /** Builds an element. Text is always set as text, because listings are written by strangers. */
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children.filter((child) => child !== null));
+    return node;
+  };
+  const money = (cents) => (cents === null ? "price not shown" : `AU$${(cents / 100).toFixed(2)}`);
+  const ago = (at) => {
+    if (!at) return "nothing yet";
+    const minutes = Math.floor((Date.now() - at) / 60000);
+    return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago` : `${Math.floor(minutes / 1440)} days ago`;
+  };
+  const STATE = { queued: ["3D: in the queue", ""], working: ["3D: being made", "busy"], done: ["3D: done", "good"], blocked: ["3D: stuck", "bad"] };
+  const STATUS = { found: ["Waiting for you", "busy"], approved: ["Approved", "good"], rejected: ["Rejected", "bad"], test: ["Test clothing", ""] };
+
+  async function decide(item, status) {
+    const answer = await fetch("/decide", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug: item.slug, status }) }).catch(() => null);
+    await load();
+    if (!answer?.ok) $("problem").textContent = `Couldn't save your choice for ${item.name}. Try again.`;
+  }
+
+  function details(item) {
+    const pics = (list) => el("div", { className: "pics" }, ...list.map((src) => el("a", { href: `/${src}`, target: "_blank" }, el("img", { src: `/${src}`, alt: "", loading: "lazy" }))));
+    const chart = item.sizeChartCm && Object.entries(item.sizeChartCm).map(([size, parts]) => el("p", { textContent: `${size}: ${Object.entries(parts).map(([part, cm]) => `${part} ${cm} cm`).join(", ")}` }));
+    $("detail").replaceChildren(
+      el("h1", { textContent: item.name }),
+      el("p", { textContent: item.notes }),
+      el("p", { className: "muted", textContent: [item.material, item.colours.join(", "), item.sizes.join(", ")].filter(Boolean).join(" · ") }),
+      ...(chart ?? []),
+      el("h2", { textContent: "3D model" }),
+      item.views.length ? pics(item.views) : el("p", { className: "muted", textContent: item.model.note || "No pictures yet." }),
+      el("h2", { textContent: "Supplier photos (our reference only)" }),
+      pics(Object.values(item.photos)),
+    );
+    document.querySelector("dialog").showModal();
+  }
+
+  function card(item) {
+    const tag = ([text, kind]) => el("span", { textContent: text, className: kind });
+    const button = (label, status) => {
+      const node = el("button", { textContent: label, onclick: () => decide(item, item.status === status ? "found" : status) });
+      node.setAttribute("aria-pressed", String(item.status === status));
+      node.setAttribute("aria-label", `${label} ${item.name}`);
+      return node;
+    };
+    const shipping = item.shippingCents ? ` + ${money(item.shippingCents)} shipping` : "";
+    return el("article", { className: item.status },
+      el("button", { className: "shot", ariaLabel: `Photos of ${item.name}`, onclick: () => details(item) }, ...[item.photos.main, item.views[0]].filter(Boolean).map((src) => el("img", { src: `/${src}`, alt: "", loading: "lazy" }))),
+      el("h2", { textContent: item.name }),
+      el("p", { textContent: money(item.costCents) + shipping }),
+      el("p", { className: "muted", textContent: [item.rating ? `${item.rating}★ (${item.reviews ?? "?"})` : "No rating", item.sold ? `${item.sold.toLocaleString("en-AU")}+ sold` : "", item.slot, ...item.vibes].filter(Boolean).join(" · ") }),
+      el("div", { className: "tags" }, tag(STATUS[item.status]), tag(item.status === "found" && item.model.state === "queued" ? ["3D: starts when you approve", ""] : (STATE[item.model.state] ?? STATE.queued)), tag(item.cleanWhitePhoto ? ["White photo", "good"] : ["Photo not clean", "bad"])),
+      el("p", { className: "muted", textContent: item.notes }),
+      item.status === "test" ? null : el("div", { className: "pick" }, button("Approve", "approved"), button("Reject", "rejected")),
+      el("a", { href: item.source.url, target: "_blank", rel: "noreferrer", textContent: "Open listing" }),
+    );
+  }
+
+  function draw() {
+    const { items, changes, agents, broken } = data;
+    const kept = items.filter((item) => item.status !== "rejected" && item.status !== "test");
+    const done = kept.filter((item) => item.model.state === "done");
+    const making = items.filter((item) => item.model.state === "working").map((item) => item.name);
+    const stuck = items.filter((item) => item.model.state === "blocked").map((item) => item.name);
+    $("stock").textContent = `${kept.length} of about ${GOAL} items`;
+    $("stockBar").style.width = `${Math.min(100, (kept.length / GOAL) * 100)}%`;
+    for (const [who, { note: posted, at }] of Object.entries(agents)) {
+      const note = posted ?? (who === "models" ? items.find((item) => item.model.state === "working")?.model.note : null);
+      // A note starting with WAITING or DONE means the agent stopped on purpose, so it isn't late.
+      const quiet = at !== null && !/^(WAITING|DONE)\b/.test(note ?? "") && Date.now() - at > QUIET * 60000;
+      $(`${who}Note`).textContent = note ? note.replace(/^WAITING\b/, "Waiting for you").replace(/^DONE\b/, "Finished") : "No update posted yet";
+      $(`${who}When`).textContent = `Last update: ${ago(at)}${quiet ? ". Quiet for a while, may be stuck" : ""}`;
+      $(`${who}When`).classList.toggle("quiet", quiet);
+    }
+    if (broken.length) $("finderWhen").textContent += `. Being written: ${broken.join(", ")}`;
+    $("built").textContent = `${done.length} of ${kept.length} made`;
+    $("builtBar").style.width = `${kept.length ? (done.length / kept.length) * 100 : 0}%`;
+    $("now").textContent = [making.length ? `Making: ${making.join(", ")}` : "Nothing being made right now", stuck.length ? `Stuck: ${stuck.join(", ")}` : ""].filter(Boolean).join(". ");
+    $("feed").replaceChildren(...changes.map(({ who, what, at }) => el("li", {}, el("span", { textContent: `${WHO[who]}: ${what}` }), el("span", { textContent: ago(at) }))));
+
+    // Only rebuild the cards when something changed, so buttons don't move or lose focus.
+    const key = JSON.stringify([filter, items]);
+    if (key === shown) return;
+    shown = key;
+    document.querySelector("nav").replaceChildren(...Object.entries(FILTERS).map(([name, test]) => {
+      const node = el("button", { textContent: `${name} (${items.filter(test).length})`, onclick: () => { filter = name; draw(); } });
+      node.setAttribute("aria-pressed", String(filter === name));
+      return node;
+    }));
+    const list = items.filter(FILTERS[filter]);
+    document.querySelector("main").replaceChildren(...(list.length ? list.map(card) : [el("p", { className: "muted", textContent: filter === "Waiting for you" ? "Nothing needs your approval right now." : "Nothing here yet." })]));
+  }
+
+  async function load() {
+    try {
+      const answer = await fetch("/state");
+      if (!answer.ok) throw new Error();
+      data = await answer.json();
+      $("problem").textContent = "";
+      draw();
+    } catch {
+      $("problem").textContent = "The board has stopped. Run pnpm board to start it again.";
+    }
+  }
+  await load();
+  setInterval(load, 4000);
+</script>
+</html>

@@ -16,3 +16,6 @@ next-env.d.ts
 
 # Supplier photos used as modelling reference. Not ours to publish.
 references/
+
+# Supplier links and costs. The repository is public, so these stay on this computer.
+catalogue/*.json

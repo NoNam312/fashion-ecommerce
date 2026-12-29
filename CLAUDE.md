@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Working title: **Y2K Fit Room** (placeholder, final name undecided)
+Brand: **Idle Season** (working name until the owner confirms it and it is checked against IP Australia)
 
 An online clothing store where shoppers dress a living 3D character before they buy. Items are curated from AliExpress and shipped by the supplier straight to the customer. We never hold stock. The 3D fitting room is the product's main draw; the shop around it stays simple.
 
@@ -22,7 +22,7 @@ Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Upda
 ## Experience
 
 ### Main screen: the Fit Room
-- One full-body character, centre stage, wearing a full outfit on load. Never an empty mannequin.
+- White opening screen: the brand name set huge, with the full-body character standing to one side, wearing a full outfit on load. Never an empty mannequin.
 - Slots: `head`, `top`, `outer`, `bottom`, `shoes`, `accessory`. Each opens a small tray of 3D thumbnails.
 - Choosing an item swaps it at once, the character reacts, and the scene shifts to that item's vibe.
 - Drag to turn the character. Scroll or pinch to zoom, limited to full body through to torso.
@@ -32,9 +32,9 @@ Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Upda
 - "Randomise" builds a fit from pieces tagged with the same vibe.
 
 ### Y2K art direction
-Aim for *early-2000s console menu meets club flyer*, not generic neon.
+Aim for *a clean white fashion label with an early-2000s edge*. White is the base theme everywhere; the clothes and the character bring the colour. The Y2K feel comes from the garments and small details, not from the page.
 - **Materials:** liquid chrome, frosted translucent plastic, glossy bubble shapes, brushed silver.
-- **Type:** one wide, heavy techno display face for the vibe name set huge behind the character; one plain grotesque for all shop text. Two families only. Check the web licence before adding a font.
+- **Type:** the brand name in a light Times-style serif like the Elka Collective logo (JHA Times Now SemiLight, a paid font), and one plain grotesque for all shop text. Two families only. Until the owner buys the web licence, use the closest free serif. Never copy font files from other sites.
 - **UI:** pill buttons, thin technical lines, tiny spec-sheet labels, crosshair and barcode details used sparingly.
 - **Sound:** optional menu blips. Off by default.
 - **Avoid:** purple-to-blue gradients, glassmorphism cards everywhere, glitch text on body copy, fake CRT filters over products.
@@ -167,7 +167,7 @@ Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the sce
 2. **Photograph** the sample front, back and details. Use our own photos in the shop too.
 3. **Block out** the shape. Either start from our own template library (washed tee, zip hoodie, long sleeve, baggy jean, jorts, cargo) or run photos through an image-to-3D tool for a rough base.
 4. **Fit and clean** in Blender: conform to the avatar, retopologise, UV, transfer weights from the body, fix by hand.
-5. **Texture** from the sample photos. Match colour against the real item under neutral light.
+5. **Texture** from the sample photos. First list every small detail in them (rips, slashes, raw edges, stitching, labels, zips, fade patches) with its position, then tick each one off against the 3D model from the same angle before showing it. Match colour against the real item under neutral light.
 6. **Export**, then run `models:optimise` and `models:check` (bone names, triangle count, file size, material count).
 7. **Review** in the Fit Room: all clips, both light modes, next to the real photos.
 
@@ -183,11 +183,12 @@ Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the sce
 - **Menswear first.** Womenswear comes later.
 - The look is Y2K streetwear, not motorcycle wear. The helmet is only the character's identity, so never pick clothes to match it.
 - Pick pieces that suit our vibes first, then model them for the character. Model from real listings and samples, never from imagination.
-- **Main image: the garment alone on a plain white background**, no model, props or text. Prefer listings that have one, and shoot our own main photos the same way, so the whole shop matches. Worn, back and detail photos come after it.
+- **Main image: the garment laid out by itself on a plain white background.** No person, not even cropped to legs or torso, no props or text, and no logo or watermark laid over the photo. Only pick listings that have one, and shoot our own main photos the same way, so the whole shop matches. Worn, back and detail photos come after it.
 - Supplier photos are modelling reference only. Keep them in `references/`, which git ignores.
 - A sample is **one unit per item**, for checking quality, colour and measurements and taking our own photos. It is not stock.
 - Curate by hand. Every item needs a vibe tag, a consistent supplier history, size chart in centimetres, and a sample we have handled.
 - **No counterfeits.** Reject anything with a brand logo, character, team or band name, or a copied designer print. This is common in Y2K listings.
+- The stock database is `catalogue/`, one JSON file per item (see its README). The owner approves each item on `pnpm board`, and nothing is modelled in 3D before that. The site never reads it. Phase 2 imports approved items into Postgres.
 - Launch with **manual fulfilment**: customer pays us, we place the AliExpress order, and paste tracking into the admin page.
 - Put everything supplier-related behind one interface in `lib/supplier/` (`getProduct`, `getStock`, `placeOrder`, `getTracking`) with a `manual` implementation first. The AliExpress Dropshipping API comes later as a second implementation.
 - API access needs an approved developer account and app, so apply early. Never scrape AliExpress as a workaround.
@@ -237,7 +238,7 @@ If Phase 0 shows garments take too long, cut the wearable catalogue. Do not lowe
 
 ## Open decisions
 Ask the owner; don't assume.
-- [ ] Brand name and domain
+- [ ] Brand name and domain: Idle Season chosen for now; confirm, check trade marks, register the domain, buy the logo font
 - [x] Helmet and mannequin design: biker helmet in three finishes, black by default
 - [ ] Sell headwear at launch? (decides whether we model a bare head)
 - [ ] Which vibe leads the homepage
