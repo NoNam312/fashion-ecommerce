@@ -22,5 +22,5 @@ The long sleeve (`tribal-long-sleeve`) and jeans (`faded-baggy-jeans`) follow Al
 
 1. **Shape and skinning**, in plain fabric: approved.
 2. **Fabric:** colour, print, stitching and surface maps painted onto the approved shapes by `scripts/drape/paint.js`: approved. The colour and normal maps are about 2048 px, over the usual 1024. To repaint without draping again, add `--redress`.
-3. **Movement** of loose cloth.
+3. **Movement** of loose cloth, in `src/fitroom/idle/springs.ts`: hems, sleeves and trouser legs trail the body and settle, and the chest swells with each breath: approved.
 4. **Lighting.**

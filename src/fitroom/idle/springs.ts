@@ -1,0 +1,251 @@
+import {
+  BufferAttribute,
+  Euler,
+  Matrix4,
+  MeshDepthMaterial,
+  Vector3,
+  type Bone,
+  type Material,
+  type Object3D,
+  type SkinnedMesh,
+} from "three";
+import { jointAt } from "../skeleton";
+
+/**
+ * Layer 5: loose cloth lags behind the body and settles, and the chest swells with each breath.
+ *
+ * The springs follow points on the skeleton, not the garments, so swapping clothes never restarts them.
+ * Each garment stores how loose every vertex is, and the graphics card moves it after normal skinning.
+ */
+
+/** Longest step the springs take at once. Keeps them steady when the frame rate drops. */
+const STEP = 1 / 120;
+/** How quickly cloth picks up a change of speed, so a jolt in the body never shows as a jolt in the cloth. */
+const EASE = 12;
+const SWELL = 0.006;
+const LIFT = 0.003;
+
+type Feel = {
+  /** Radians a second: higher settles faster. */
+  rate: number;
+  /** Below 1 it swings past a little before it settles. */
+  damping: number;
+  /** How much of the lag to show, and the furthest it may go, in metres (or radians for the twist). */
+  gain: number;
+  limit: number;
+};
+
+const HEM: Feel = { rate: 6, damping: 0.4, gain: 2.2, limit: 0.012 };
+const SLEEVE: Feel = { rate: 7, damping: 0.45, gain: 1.6, limit: 0.01 };
+const LEG: Feel = { rate: 7, damping: 0.5, gain: 2.4, limit: 0.008 };
+const TWIST: Feel = { rate: 5, damping: 0.55, gain: 0.35, limit: 0.03 };
+const LUNG: Feel = { rate: 9, damping: 0.8, gain: 1, limit: 1 };
+
+class Spring {
+  private at: number | undefined;
+  private target: number | undefined;
+  private speed = 0;
+  private lag = 0;
+
+  /** Moves after the target and returns how far behind it is, eased. */
+  step(target: number, { rate, damping }: Feel, dt: number) {
+    this.at ??= target;
+    const from = this.target ?? target;
+    const steps = Math.ceil(dt / STEP);
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      // The target glides across the frame too, which keeps slow and fast screens alike.
+      const now = from + ((target - from) * (i + 1)) / steps;
+      this.speed += (rate * rate * (now - this.at) - 2 * damping * rate * this.speed) * h;
+      this.at += this.speed * h;
+      this.lag += (this.at - now - this.lag) * (1 - Math.exp(-EASE * h));
+    }
+    this.target = target;
+    return this.lag;
+  }
+}
+
+/** A point carried by one or more bones, and the cloth trailing behind it. */
+class Trail {
+  readonly lag = new Vector3();
+  private axes = [new Spring(), new Spring(), new Spring()] as const;
+  private carriers: { bone: Bone; local: Vector3 }[];
+
+  constructor(
+    bones: ReadonlyMap<string, Bone>,
+    names: string[],
+    at: Vector3,
+    private feel: Feel,
+  ) {
+    this.carriers = names.map((name) => ({
+      bone: bones.get(name)!,
+      local: at.clone().sub(new Vector3(...jointAt(name))),
+    }));
+  }
+
+  step(toCharacter: Matrix4, strength: number, dt: number) {
+    const target = new Vector3();
+    for (const { bone, local } of this.carriers) {
+      target.addScaledVector(local.clone().applyMatrix4(bone.matrixWorld), 1 / this.carriers.length);
+    }
+    target.applyMatrix4(toCharacter);
+    const [x, y, z] = this.axes;
+    this.lag.set(x.step(target.x, this.feel, dt), y.step(target.y, this.feel, dt), z.step(target.z, this.feel, dt));
+    // Cloth hangs, so it swings sideways far more than it bounces.
+    this.lag.y *= 0.35;
+    const far = this.lag.length();
+    if (far > 0) this.lag.multiplyScalar((strength * soft(far, this.feel)) / far);
+  }
+}
+
+/** Eases towards the limit instead of stopping dead at it. */
+const soft = (value: number, { gain, limit }: Feel) => limit * Math.tanh((value * gain) / limit);
+
+const between = (a: string, b: string, t: number) =>
+  new Vector3(...jointAt(a)).lerp(new Vector3(...jointAt(b)), t);
+
+/** What the cloth of one slot reads: how its hem, left limb and right limb trail. */
+export type Sway = {
+  trail: { value: [hem: Vector3, left: Vector3, right: Vector3] };
+  /** x: hem twist, y: breath, z and w: where the chest is, across and front to back. */
+  breath: { value: { x: number; y: number; z: number; w: number } };
+};
+
+export class Springs {
+  readonly top: Sway;
+  readonly bottom: Sway;
+  private hem: Trail;
+  private limbs: Trail[];
+  private twist = new Spring();
+  private lung = new Spring();
+  private strength: number | undefined;
+
+  constructor(private bones: ReadonlyMap<string, Bone>) {
+    this.hem = new Trail(bones, ["hips", "chest"], new Vector3(0, 0.9, 0), HEM);
+    const sleeve = (side: string) => new Trail(bones, [`forearm_${side}`], between(`forearm_${side}`, `hand_${side}`, 0.6), SLEEVE);
+    const leg = (side: string) => new Trail(bones, [`calf_${side}`], new Vector3(...jointAt(`calf_${side}`)), LEG);
+    const [armL, armR, legL, legR] = [sleeve("l"), sleeve("r"), leg("l"), leg("r")];
+    this.limbs = [armL, armR, legL, legR];
+    const breath = { value: { x: 0, y: 0, z: 0, w: 0 } };
+    this.top = { trail: { value: [this.hem.lag, armL.lag, armR.lag] }, breath };
+    this.bottom = { trail: { value: [new Vector3(), legL.lag, legR.lag] }, breath };
+  }
+
+  /**
+   * Call last, once the mixer and gaze have set the pose. `breath` runs from 0 (empty) to 1 (full).
+   * `calm` keeps the breathing and lets everything else die away.
+   */
+  update(character: Object3D, breath: number, dt: number, calm = false) {
+    if (dt <= 0) return;
+    const goal = calm ? 0 : 1;
+    this.strength = goal + ((this.strength ?? goal) - goal) * Math.exp(-dt / 0.25);
+    character.updateWorldMatrix(true, true);
+    const toCharacter = character.matrixWorld.clone().invert();
+    for (const trail of [this.hem, ...this.limbs]) trail.step(toCharacter, this.strength, dt);
+
+    const chest = toCharacter.multiply(this.bones.get("chest")!.matrixWorld);
+    const values = this.top.breath.value;
+    const turned = this.twist.step(new Euler().setFromRotationMatrix(chest, "YXZ").y, TWIST, dt);
+    values.x = this.strength * soft(turned, TWIST);
+    values.y = breath;
+    values.z = chest.elements[12]!;
+    values.w = chest.elements[14]!;
+    // The hem rises just after the chest does.
+    this.hem.lag.y += LIFT * (breath + this.lung.step(breath, LUNG, dt));
+  }
+}
+
+const smooth = (from: number, to: number, value: number) => {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+
+const SHOULDER = new Vector3(...jointAt("upper_arm_l"));
+const ARM = new Vector3(...jointAt("hand_l")).sub(SHOULDER);
+
+/** How loose each vertex is, worked out from the skin weights and rest shape: x hem, y left, z right, w chest. */
+export function looseness(mesh: SkinnedMesh, slot: string): BufferAttribute {
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, BufferAttribute>;
+  const names = mesh.skeleton.bones.map(({ name }) => name);
+  const follows = (i: number, pattern: RegExp) => {
+    let sum = 0;
+    for (let c = 0; c < 4; c++) if (pattern.test(names[skinIndex!.getComponent(i, c)]!)) sum += skinWeight!.getComponent(i, c);
+    return sum;
+  };
+  const at = new Vector3();
+  const loose = new Float32Array(position!.count * 4);
+  let bottom = Infinity;
+  const arms = Array.from({ length: position!.count }, (_, i) => {
+    const arm = follows(i, /^(upper_arm|forearm|hand)_/);
+    if (arm < 0.05) bottom = Math.min(bottom, position!.getY(i));
+    return arm;
+  });
+  for (let i = 0; i < position!.count; i++) {
+    at.fromBufferAttribute(position!, i);
+    const left = at.x > 0;
+    if (slot === "bottom") {
+      // Loosest around the knee. Still at the seat, and nearly still where the hem rests on the shoe.
+      const free = smooth(0.86, 0.52, at.y) * (0.15 + 0.85 * smooth(0.06, 0.4, at.y));
+      loose[i * 4 + 1] = free * follows(i, /^(thigh|calf|foot)_l$/);
+      loose[i * 4 + 2] = free * follows(i, /^(thigh|calf|foot)_r$/);
+      continue;
+    }
+    const trunk = 1 - arms[i]!;
+    loose[i * 4] = trunk * smooth(1.2, bottom, at.y);
+    loose[i * 4 + 3] = trunk * smooth(0.98, 1.24, at.y) * smooth(1.46, 1.34, at.y);
+    at.x = Math.abs(at.x);
+    const along = at.sub(SHOULDER).dot(ARM) / ARM.lengthSq();
+    // A cuff grips the wrist, so the sleeve swings most just above it.
+    loose[i * 4 + (left ? 1 : 2)] = arms[i]! * smooth(0.1, 0.6, along) * (1 - 0.65 * smooth(0.8, 1, along));
+  }
+  return new BufferAttribute(loose, 4);
+}
+
+const DECLARE = /* glsl */ `
+attribute vec4 loose;
+uniform vec3 swayTrail[3];
+uniform vec4 swayBreath;
+`;
+
+/** Keep in step with `swayed` below, which the tests use. */
+const MOVE = /* glsl */ `
+#include <skinning_vertex>
+{
+  vec2 out2 = transformed.xz - swayBreath.zw;
+  vec2 dir = out2 / max(length(out2), 0.001);
+  transformed += loose.x * (swayTrail[0] + swayBreath.x * vec3(out2.y, 0.0, -out2.x));
+  transformed += loose.y * swayTrail[1] + loose.z * swayTrail[2];
+  transformed.xz += loose.w * swayBreath.y * ${SWELL} * (0.65 + 0.35 * dir.y) * dir;
+}
+`;
+
+/** The same movement as the shader, for checking on the processor. `point` is already skinned. */
+export function swayed(point: Vector3, loose: BufferAttribute, i: number, { trail, breath }: Sway): Vector3 {
+  const [hem, left, right] = trail.value;
+  const { x: twist, y: full, z: cx, w: cz } = breath.value;
+  const [dx, dz] = [point.x - cx, point.z - cz];
+  const size = Math.max(Math.hypot(dx, dz), 0.001);
+  const swell = loose.getW(i) * full * SWELL * (0.65 + (0.35 * dz) / size);
+  const free = loose.getX(i);
+  point.addScaledVector(hem, free).addScaledVector(left, loose.getY(i)).addScaledVector(right, loose.getZ(i));
+  point.x += free * twist * dz + (swell * dx) / size;
+  point.z += -free * twist * dx + (swell * dz) / size;
+  return point;
+}
+
+/** Lets a garment that is already on the avatar's skeleton move with the springs. */
+export function loosen(mesh: SkinnedMesh, slot: string, sway: Sway) {
+  mesh.geometry.setAttribute("loose", looseness(mesh, slot));
+  const patch = (material: Material) => {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.swayTrail = sway.trail;
+      shader.uniforms.swayBreath = sway.breath;
+      shader.vertexShader = DECLARE + shader.vertexShader.replace("#include <skinning_vertex>", MOVE);
+    };
+    material.customProgramCacheKey = () => "sway";
+  };
+  [mesh.material].flat().forEach(patch);
+  // Shadows use their own material, which has to move the same way.
+  mesh.customDepthMaterial = new MeshDepthMaterial();
+  patch(mesh.customDepthMaterial);
+}

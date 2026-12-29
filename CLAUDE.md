@@ -66,7 +66,7 @@ Five layers, combined every frame. Layers 1 and 2 are authored clips; 3 to 5 are
 | 2 | Fidgets | Every 8–20 s (random, never the same twice in a row): look at sleeve, adjust collar, roll shoulders, tap foot, crack neck. Crossfade 0.3–0.5 s in and out |
 | 3 | Gaze | Head, neck and upper spine follow the cursor with damping. Split about 60/25/15. Clamp the total to ±50° yaw and ±25° pitch |
 | 4 | Outfit reaction | On swap, play a clip for that slot: top → looks down at chest, shoes → lifts a foot, outer → shrugs it on |
-| 5 | Secondary motion | Spring bones on loose parts: hoodie strings, chains, wide hems, straps |
+| 5 | Secondary motion | Hems, sleeves and trouser legs trail on springs in the vertex shader (`idle/springs.ts`). Spring bones for separate loose parts: hoodie strings, chains, straps |
 
 Rules:
 - After 4 s without cursor movement, and always on touch, gaze drifts to slow random targets. It never locks dead ahead.

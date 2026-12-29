@@ -2,6 +2,7 @@ import { Group, Material, Mesh, Skeleton, SkinnedMesh, Texture, type Bone, type 
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Garment } from "@/lib/garments";
 import type { Slot, SlotStatus } from "@/store/outfit";
+import { loosen, type Springs } from "./idle/springs";
 import type { Region } from "./skeleton";
 
 /** How many loaded garments to keep, so going back to a recent one is instant. */
@@ -45,6 +46,7 @@ function disposeModel(model: Object3D) {
     if (!(object instanceof Mesh)) return;
     object.geometry.dispose();
     if (object instanceof SkinnedMesh) object.skeleton.dispose();
+    object.customDepthMaterial?.dispose();
     const materials: Material[] = [object.material].flat();
     for (const material of materials) {
       for (const value of Object.values(material)) if (value instanceof Texture) value.dispose();
@@ -59,6 +61,8 @@ type Options = {
   body: Object3D;
   setHidden: (regions: ReadonlySet<Region>) => void;
   onStatus?: (slot: Slot, status: SlotStatus | undefined) => void;
+  /** Moves the loose cloth. Without it garments only follow the body. */
+  springs?: Springs;
   /** Gets a garment ready to draw before it is shown, so the swap doesn't stutter. */
   prepare?: (model: Object3D) => Promise<unknown>;
   load?: LoadModel;
@@ -126,7 +130,7 @@ export class Wardrobe {
   }
 
   private fetch(garment: Garment): Promise<Group> {
-    const { load = loadGlb, bones, prepare } = this.options;
+    const { load = loadGlb, bones, prepare, springs } = this.options;
     const found = this.cache.get(garment.slug);
     if (found) {
       // Move to the end: the front of the map is the least recently used.
@@ -136,6 +140,10 @@ export class Wardrobe {
     }
     const model = load(garment.modelUrl).then(async (scene) => {
       const attached = attachToSkeleton(scene, bones);
+      if (springs) {
+        const sway = garment.slot === "bottom" ? springs.bottom : springs.top;
+        for (const mesh of attached.children) loosen(mesh as SkinnedMesh, garment.slot, sway);
+      }
       await prepare?.(attached);
       return attached;
     });
