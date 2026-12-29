@@ -3,9 +3,10 @@ import { BufferAttribute, BufferGeometry, Vector3 } from "three";
 import { blendMatrix, type Weights } from "../cloth.ts";
 import type { Design } from "./garments.ts";
 import type { Cloth, Point } from "./pattern.ts";
+import { mix } from "./figure.ts";
 import type { Body } from "./simulate.ts";
 
-const surface = (cloth: Cloth, positions: Vector3[]) => {
+export const surface = (cloth: Cloth, positions: Vector3[]) => {
   const normals = positions.map(() => new Vector3());
   const around = positions.map(() => new Set<number>());
   for (const triangle of cloth.triangles) {
@@ -21,11 +22,12 @@ const surface = (cloth: Cloth, positions: Vector3[]) => {
 };
 
 /** How open to the sky each particle is, 0 to 1, by marching short rays through a grid. */
-function openness(positions: Vector3[], normals: Vector3[], body: Body): number[] {
+function openness(positions: Vector3[], normals: Vector3[], body: Body, sleeves: Set<number>, trunk: Set<number>): number[] {
   const cell = 0.009;
   const key = (x: number, y: number, z: number) =>
     (Math.floor(x / cell) + 512) * 1048576 + (Math.floor(y / cell) + 512) * 1024 + (Math.floor(z / cell) + 512);
-  const filled = new Set(positions.map((p) => key(p.x, p.y, p.z)));
+  const filledBy = (own: Set<number>) => new Set([...own].map((i) => key(positions[i]!.x, positions[i]!.y, positions[i]!.z)));
+  const [bySleeve, byTrunk] = [filledBy(sleeves), filledBy(trunk)];
   const rays = Array.from({ length: 36 }, (_, i) => {
     const y = 1 - (2 * i + 1) / 36;
     const turn = i * 2.39996;
@@ -33,6 +35,7 @@ function openness(positions: Vector3[], normals: Vector3[], body: Body): number[
   });
   return positions.map((p, i) => {
     let [open, total] = [0, 0];
+    const [own, other] = trunk.has(i) ? [byTrunk, bySleeve] : [bySleeve, byTrunk];
     for (const ray of rays) {
       const facing = ray.dot(normals[i]!);
       if (facing < 0.15) continue;
@@ -40,7 +43,13 @@ function openness(positions: Vector3[], normals: Vector3[], body: Body): number[
       let clear = 1;
       for (let d = 0.024; d < 0.16; d += cell) {
         const [x, y, z] = [p.x + ray.x * d, p.y + ray.y * d, p.z + ray.z * d];
-        if (y < 0 || filled.has(key(x, y, z)) || body.distance(x, y, z) < 0) {
+        const at = key(x, y, z);
+        // Arms move, so a sleeve and the body only shade each other lightly. The scene's own light does the rest.
+        if (other.has(at) && !own.has(at)) {
+          clear = mix(0.7, 1, d / 0.16);
+          break;
+        }
+        if (y < 0 || own.has(at) || body.distance(x, y, z) < 0) {
           clear = d / 0.16;
           break;
         }
@@ -58,7 +67,7 @@ const smooth = (values: number[], around: number[][], times: number) => {
   return values;
 };
 
-/** `folds` holds the normal map. `wear` holds openness, then how much each spot sticks out. Both are RGBA. */
+/** `folds` holds the normal map. `wear` holds openness, how much each spot sticks out, then its height next to the cloth 3 cm around it. Both are RGBA. */
 export type Maps = { width: number; height: number; folds: Uint8Array; wear: Uint8Array };
 
 export function bakeMaps(design: Design, low: Cloth, fine: Cloth, positions: Vector3[], body: Body): Maps {
@@ -67,7 +76,8 @@ export function bakeMaps(design: Design, low: Cloth, fine: Cloth, positions: Vec
   const [width, height] = [Math.round(sheet.width * scale), Math.round(sheet.height * scale)];
   const base = surface(low, positions.slice(0, low.start.length));
   const { normals, around } = surface(fine, positions);
-  const open = smooth(openness(positions, normals, body), around, 3);
+  const on = (sleeve: boolean) => new Set(fine.corners.filter(({ piece }) => pieces[piece]!.name.startsWith("sleeve") === sleeve).map(({ particle }) => particle));
+  const open = smooth(openness(positions, normals, body, on(true), on(false)), around, 3);
   const bulge = smooth(
     positions.map((p, i) => {
       const middle = around[i]!.reduce((sum, j) => sum.add(positions[j]!), new Vector3()).divideScalar(around[i]!.length);
@@ -76,6 +86,13 @@ export function bakeMaps(design: Design, low: Cloth, fine: Cloth, positions: Vec
     around,
     5,
   );
+
+  // Rays miss folds narrower than 2 cm, so their shadows come from how far each point sits below its surroundings.
+  let level = positions;
+  for (let pass = 0; pass < 14; pass++) {
+    level = level.map((p, i) => around[i]!.reduce((sum, j) => sum.add(level[j]!), p.clone()).divideScalar(around[i]!.length + 1));
+  }
+  const depth = smooth(positions.map((p, i) => p.clone().sub(level[i]!).dot(normals[i]!) * 60), around, 1);
 
   const folds = new Uint8Array(width * height * 4);
   const wear = new Uint8Array(width * height * 4);
@@ -133,7 +150,7 @@ export function bakeMaps(design: Design, low: Cloth, fine: Cloth, positions: Vec
         const o = (x + y * width) * 4;
         folds.set([byte(map.x * 0.5 + 0.5), byte(map.y * 0.5 + 0.5), byte(map.z * 0.5 + 0.5), 255], o);
         const mixIn = (list: number[]) => child.reduce((sum, i, k) => sum + list[i]! * share[k]!, 0);
-        wear.set([byte(mixIn(open)), byte(0.5 + mixIn(bulge) * 0.5), 0, 255], o);
+        wear.set([byte(mixIn(open)), byte(0.5 + mixIn(bulge) * 0.5), byte(0.5 + mixIn(depth) * 0.5), 255], o);
       }
     }
   });
@@ -149,7 +166,7 @@ export function bakeMaps(design: Design, low: Cloth, fine: Cloth, positions: Vec
         if (next !== undefined) map.set(before.subarray(next * 4, next * 4 + 4), i * 4);
       }
     }
-    for (let i = 0; i < width * height; i++) if (map[i * 4 + 3] === 0) map.set(map === folds ? [128, 128, 255, 255] : [255, 128, 0, 255], i * 4);
+    for (let i = 0; i < width * height; i++) if (map[i * 4 + 3] === 0) map.set(map === folds ? [128, 128, 255, 255] : [255, 128, 128, 255], i * 4);
   }
   return { width, height, folds, wear };
 }
@@ -337,6 +354,52 @@ export function buildModel(design: Design, cloth: Cloth, standing: Vector3[], bo
       if (last) for (let k = 0; k + 1 < row.length; k++) index.push(last[k]!, row[k]!, last[k + 1]!, last[k + 1]!, row[k]!, row[k + 1]!);
       last = row;
     });
+  }
+  for (const { name, side, cols, rows, at } of design.patches ?? []) {
+    const flip = side === "L" ? 1 : -1;
+    const [front, back] = [`front${side}`, `back${side}`].map((leg) => design.pieces.findIndex((p) => p.name === leg)) as [number, number];
+    const seamAt = (y: number) => {
+      const line = design.pieces[front]!.edges.outer!;
+      const i = Math.max(1, line.findIndex((p, k) => k > 0 && (line[k - 1]![1] - y) * (p[1] - y) <= 0));
+      const [a, b] = [line[i - 1]!, line[i]!];
+      return Math.abs(a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1] || 1));
+    };
+    const spots = rows.map((b) =>
+      cols.map((a) => {
+        const { across, y, up } = at(a, b);
+        return { ...onCloth(across >= 0 ? front : back, [flip * (seamAt(y) - Math.abs(across)), y]), up, uv: [a, b] as Point };
+      }),
+    );
+    // Pocket cloth is stiff: it bridges the small folds under it and only follows the big shape of the leg.
+    let even = spots.map((row) => row.map((s) => ({ at: s.at.clone(), normal: s.normal.clone() })));
+    for (let pass = 0; pass < 4; pass++) {
+      even = even.map((row, r) =>
+        row.map((here, c) => {
+          const next = [even[r - 1]?.[c], even[r + 1]?.[c], row[c - 1], row[c + 1]].filter((n) => n !== undefined);
+          const normal = next.reduce((sum, n) => sum.add(n.normal), here.normal.clone()).normalize();
+          if (next.length < 4) return { at: here.at, normal };
+          return { at: next.reduce((sum, n) => sum.add(n.at), here.at.clone()).divideScalar(5), normal };
+        }),
+      );
+    }
+    const placed = even.map((row, r) =>
+      row.map(({ at: base, normal }, c) => {
+        const { at: cloth, up } = spots[r]![c]!;
+        const point = base.clone().addScaledVector(normal, up);
+        const clear = point.clone().sub(cloth).dot(normal);
+        return up > 0 ? point.addScaledVector(normal, Math.max(0, Math.min(up, 0.006) - clear)) : point;
+      }),
+    );
+    const ids = placed.map((row, r) =>
+      row.map((point, c) => {
+        const across = placed[r]![Math.min(cols.length - 1, c + 1)]!.clone().sub(placed[r]![Math.max(0, c - 1)]!);
+        const upward = placed[Math.min(rows.length - 1, r + 1)]![c]!.clone().sub(placed[Math.max(0, r - 1)]![c]!);
+        const { own, uv } = spots[r]![c]!;
+        return place(own, front, uv, point, across.cross(upward).normalize(), design.sheet.at[name]!);
+      }),
+    );
+    for (let r = 0; r + 1 < rows.length; r++)
+      for (let c = 0; c + 1 < cols.length; c++) index.push(ids[r]![c]!, ids[r]![c + 1]!, ids[r + 1]![c]!, ids[r + 1]![c]!, ids[r]![c + 1]!, ids[r + 1]![c + 1]!);
   }
   for (const { piece: name, at, radius, height, lift = 0 } of design.studs ?? []) {
     const piece = design.pieces.findIndex((p) => p.name === name);

@@ -1,11 +1,16 @@
 // Pattern pieces for real listings, cut to the seller's size charts where they give one.
+import type { Fold, Recess } from "./folds.ts";
 import { Vector3 } from "three";
 import { ELBOW, KNEE, WRIST, armTube, ease, mix, trunkTube, type Weights } from "./figure.ts";
 import { curve, type Piece, type Point, type Seam } from "./pattern.ts";
+import { footprint, pouch, type Patch, type Pouch } from "./pouches.ts";
 import type { Fabric } from "./simulate.ts";
 
 /** Raised detail laid on a piece, such as a seam, belt loop or waistband. Sizes in metres. `lean` slants the far end. */
 export type Trim = { piece: string; line: Point[]; width: number; height: number; flat?: boolean; lean?: number };
+
+/** A worn spot: a line on its panel and how wide the wear is. `bare` ones are torn right open. */
+export type Rip = { line: Point[]; width: number; bare?: boolean };
 
 export type Design = {
   slug: string;
@@ -30,8 +35,17 @@ export type Design = {
   rings?: { piece: string; at: Point; width: number; drop: number; like: number }[];
   /** Bones that must not pull on a point, even after smoothing. */
   keepOut?: (bone: string, pieces: string[], standing: Vector3) => boolean;
+  /** Heavy creases pressed in after the drape, and areas set back behind the cloth. */
+  folds: Fold[];
+  recesses?: Recess[];
   trims: Trim[];
+  /** How the cloth catches light at a low angle: a soft sheen (linear colour), or no shine at all when `sheen` is left out. */
+  finish?: { sheen?: [number, number, number]; sheenRoughness?: number };
+  /** Worn-through spots, by panel or pocket part. */
+  rips?: Record<string, Rip[]>;
   studs?: Stud[];
+  /** Pockets that stand off the cloth. Each has its own part of the sheet, listed under its name. */
+  patches?: Patch[];
   /** Named lines on the left-hand pieces, which the painter follows. */
   marks?: Record<string, Point[]>;
   /** Plain fabric colour, used until the textures are painted. */
@@ -61,6 +75,42 @@ const beside = (line: Point[], by: number) =>
   });
 
 const flipX = (line: Point[]): Point[] => line.map(([x, y]): Point => [-x, y]).reverse();
+
+/** One soft or sharp fold through a few points. */
+const fold = (piece: string, width: number, height: number, ...line: Point[]): Fold => ({ piece, line: curve(line, 8), width, height });
+
+/** Thin jersey: narrow pulls from the armpits, slack over the belly, and sleeves bunched above the cuffs. */
+const jerseyFolds = (): Fold[] => [
+  // The hem kicks out a little, which also keeps it clear of the trousers in a turn.
+  ...["front", "back"].map((piece): Fold => ({ piece, line: [[-0.7, 0.812], [0.7, 0.812]], width: 0.06, height: 0.0045 })),
+  fold("front", 0.024, 0.008, [0.29, 1.2], [0.2, 1.15], [0.12, 1.17]),
+  fold("front", 0.026, 0.0094, [0.297, 1.14], [0.23, 1.06], [0.2, 0.95]),
+  fold("front", 0.024, 0.008, [-0.29, 1.19], [-0.21, 1.125], [-0.1, 1.12]),
+  fold("front", 0.028, 0.0101, [-0.297, 1.12], [-0.24, 1.02], [-0.225, 0.9]),
+  fold("front", 0.028, 0.0087, [-0.2, 1.03], [-0.06, 0.985], [0.1, 1.015]),
+  fold("front", 0.03, 0.0094, [0.27, 0.99], [0.12, 0.93], [-0.06, 0.945]),
+  fold("front", 0.026, 0.0072, [-0.27, 0.975], [-0.13, 0.925], [0.02, 0.93]),
+  fold("front", 0.022, 0.0058, [0.2, 1.42], [0.15, 1.36], [0.13, 1.29]),
+  fold("front", 0.022, 0.0058, [-0.21, 1.4], [-0.165, 1.345], [-0.15, 1.27]),
+  fold("back", 0.026, 0.0087, [0.29, 1.19], [0.17, 1.13], [0.03, 1.15]),
+  fold("back", 0.028, 0.0094, [-0.29, 1.17], [-0.15, 1.1], [-0.02, 1.09]),
+  fold("back", 0.03, 0.0101, [0.29, 1.09], [0.2, 0.99], [0.06, 0.965]),
+  fold("back", 0.03, 0.0094, [-0.28, 1.05], [-0.12, 0.985], [0.05, 1.01]),
+  fold("back", 0.026, 0.008, [-0.25, 0.965], [-0.06, 0.925], [0.18, 0.945]),
+  fold("back", 0.024, 0.0058, [-0.17, 1.4], [0.0, 1.355], [0.18, 1.395]),
+  ...["sleeveL", "sleeveR"].flatMap((piece, i) => {
+    const by = i * -0.016;
+    return [
+      fold(piece, 0.024, 0.0069, [0.24, -0.085], [0.14, -0.15 + by], [0.02, -0.17]),
+      fold(piece, 0.024, 0.0069, [-0.23, -0.1], [-0.12, -0.18 + by], [0.0, -0.215]),
+      fold(piece, 0.022, 0.008, [0.18, -0.29 + by], [0.09, -0.262], [-0.03, -0.3]),
+      fold(piece, 0.022, 0.0075, [0.17, -0.34], [0.06, -0.328 + by], [-0.07, -0.362]),
+      fold(piece, 0.024, 0.0086, [-0.15, -0.41], [-0.02, -0.43 + by], [0.13, -0.4]),
+      fold(piece, 0.022, 0.0092, [0.14, -0.475], [0.02, -0.492], [-0.11, -0.465 + by]),
+      fold(piece, 0.02, 0.0086, [-0.12, -0.53], [0.0, -0.545 + by * 0.5], [0.115, -0.525]),
+    ];
+  }),
+];
 
 /** Size XL to 2XL from the listing: bust 118 cm, shoulder 51 cm. Sleeve and body are cut to this figure. */
 export function longSleeve(): Design {
@@ -186,6 +236,7 @@ export function longSleeve(): Design {
     ],
     over: "faded-baggy-jeans",
     colour: "#5a5a5f",
+    folds: jerseyFolds(),
     trims: [
       // Ribbing.
       ...Array.from({ length: 80 }, (_, i): Trim => {
@@ -225,7 +276,7 @@ export function longSleeve(): Design {
 }
 
 /** Rivets and buttons: small metal domes. `lift` raises one that sits on a thick part, such as a waistband. */
-export type Stud = { piece: string; at: Point; radius: number; height: number; lift?: number };
+export type Stud = { piece: string; at: Point; radius: number; height: number; lift?: number; plain?: boolean };
 
 type Side = "L" | "R";
 const forSide = (side: Side, line: Point[]) => (side === "L" ? line : line.map(([x, y]): Point => [-x, y]));
@@ -236,7 +287,7 @@ const SEAM = { width: 0.0075, height: 0.0016 };
 /** Waistband, belt loops and felled leg seams, which all trousers share, then whatever `own` adds. */
 function trouserTrims(
   shape: (fork: number) => Piece["edges"],
-  { front, back, middle }: { front: number; back: number; middle: number },
+  { front, back, middle, loop: size = { width: 0.011, from: 0.994 } }: { front: number; back?: number; middle: number; loop?: { width: number; from: number } },
   own: (on: Lay, side: Side) => Trim[],
 ): Trim[] {
   const waist: Point[] = [[0.0, 1.024], [0.2075, 1.024]];
@@ -244,12 +295,12 @@ function trouserTrims(
   const { outer, inner } = shape(0.055);
   return (["L", "R"] as const).flatMap((side) => {
     const on: Lay = (isFront, line, size) => ({ piece: `${isFront ? "front" : "back"}${side}`, line: forSide(side, line), ...size });
-    const loop = (isFront: boolean, x: number) => on(isFront, [[x, 0.994], [x, 1.043]], { width: 0.011, height: 0.0085, flat: true });
+    const loop = (isFront: boolean, x: number) => on(isFront, [[x, size.from], [x, 1.043]], { width: size.width, height: 0.0085, flat: true });
     return [
       on(true, waist, band),
       on(false, waist, band),
       loop(true, front),
-      loop(false, back),
+      ...(back === undefined ? [] : [loop(false, back)]),
       ...(side === "L" ? [loop(false, middle)] : []),
       on(true, beside(outer!, 0.005), SEAM),
       on(true, beside(inner!, 0.005), SEAM),
@@ -267,8 +318,12 @@ type TrouserCut = {
   inner: Point[];
   /** Where the seat turns into two legs. */
   split: [from: number, to: number];
+  /** Worn heights between which the cloth goes from following the thighs to following the hips. */
+  pelvis?: [from: number, to: number];
   /** Height on the body where each point of the leg starts. */
   hang?: (y: number) => number;
+  /** A sideways and forward nudge where each point of the leg starts, so the two legs can buckle differently. */
+  sway?: (y: number, side: 1 | -1) => [across: number, along: number];
   /** The tube each leg starts as. `square` 2 is an oval; higher is boxier. `ahead` moves it forward. */
   leg: (y: number) => { middle: number; width: number; depth: number; square: number; ahead: number };
   /** Half width and half depth across the hips. */
@@ -323,16 +378,17 @@ function trousers(cut: TrouserCut) {
         const turn = (((2 * x - inner - out) / (out - inner)) * Math.PI) / 2;
         const { middle, width, depth, square, ahead } = cut.leg(y);
         const bulge = square === 2 ? Math.cos(turn) : Math.max(0, 1 - Math.abs(Math.sin(turn)) ** square) ** (1 / square);
+        const [across, along] = cut.sway?.(y, side) ?? [0, 0];
         const leg = new Vector3(
-          side * (middle + Math.sin(turn) * (width + lift)),
+          across + side * (middle + Math.sin(turn) * (width + lift)),
           cut.hang?.(y) ?? y,
-          (front ? 1 : -1) * bulge * (depth + lift) + ahead,
+          (front ? 1 : -1) * bulge * (depth + lift) + ahead + along,
         );
         return leg.lerp(seat, ease(...cut.split, y));
       },
     };
   };
-  const parts: Omit<Design, "slug" | "colour" | "trims" | "sheet"> = {
+  const parts: Omit<Design, "slug" | "colour" | "trims" | "sheet" | "fabric" | "folds"> = {
     pieces: [piece("frontL", 1, true), piece("frontR", -1, true), piece("backL", 1, false), piece("backR", -1, false)],
     seams: [
       ["frontL.centre", "frontR.centre"],
@@ -342,10 +398,9 @@ function trousers(cut: TrouserCut) {
       ["frontL.inner", "backL.inner"],
       ["frontR.inner", "backR.inner"],
     ],
-    fabric: { bend: 0.029, thickness: 0.014, friction: 0.5 },
     follow: (name, _at, standing) => {
       const end = name.endsWith("L") ? "l" : "r";
-      const pelvis = ease(0.84, 0.9, standing.y);
+      const pelvis = ease(...(cut.pelvis ?? [0.84, 0.9]), standing.y);
       const calf = 1 - ease(0.96 - KNEE - 0.06, 0.96 - KNEE + 0.06, standing.y);
       return { hips: pelvis, [`thigh_${end}`]: (1 - pelvis) * (1 - calf), [`calf_${end}`]: (1 - pelvis) * calf };
     },
@@ -368,6 +423,7 @@ export function baggyJeans(): Design {
     split: [0.76, 0.9],
     leg: () => ({ middle: 0.118, width: 0.108, depth: 0.115, square: 2, ahead: 0.01 }),
     hip: [0.19, 0.135],
+    sway: buckle(0.9, 2),
     // The hem starts above the shoe and drops over it.
     hang: (y) => (y > 0.5 ? y : mix(0.135, 0.5, y / 0.5)),
   });
@@ -378,7 +434,9 @@ export function baggyJeans(): Design {
     slug: "faded-baggy-jeans",
     // The foot rolls a little inside the hem as the weight shifts.
     padding: (_, limb) => (limb.startsWith("foot") ? 0.013 : 0),
-    colour: "#6b6d75",
+    fabric: DENIM,
+    folds: denimFolds({ strength: 0.85, up: -0.014 }),
+    colour: "#353437",
     trims: trouserTrims(shape, { front: 0.085, back: 0.17, middle: 0.004 }, (on, side) => [
       on(true, pocket, SEAM),
       on(false, back, { width: 0.006, height: 0.0022 }),
@@ -394,9 +452,10 @@ export function baggyJeans(): Design {
   };
 }
 
-/** Straight, very wide leg. Between sizes S and M on the listing: hip 100 cm, thigh 67 cm, hem 67 cm around. */
-export function vintageJeans(): Design {
-  const { parts, shape } = trousers({
+/** Straight, very wide leg. Two listings share this size chart. Between S and M: hip 100 cm, thigh 67 cm, hem 67 cm around. */
+const wideLeg = (own: Pick<TrouserCut, "sway"> = {}) =>
+  trousers({
+    ...own,
     outer: [[0.2, 1.045], [0.23, 0.96], [0.25, 0.83], [0.262, 0.62], [0.27, 0.4], [0.278, 0.15], [0.282, 0]],
     crotch: [0.9, 0.825, 0.795],
     inner: [[-0.044, 0.6], [-0.046, 0.35], [-0.052, 0]],
@@ -405,6 +464,9 @@ export function vintageJeans(): Design {
     hip: [0.19, 0.135],
     hang: (y) => (y > 0.5 ? y : mix(0.135, 0.5, y / 0.5)),
   });
+
+export function vintageJeans(): Design {
+  const { parts, shape } = wideLeg({ sway: buckle(0.8, -1) });
   const marks = {
     pocket: curve([[0.099, 1.004], [0.106, 0.968], [0.135, 0.95], [0.226, 0.947]], 10),
     back: [[0.042, 0.95], [0.05, 0.802], [0.114, 0.772], [0.178, 0.802], [0.186, 0.95]] as Point[],
@@ -417,6 +479,9 @@ export function vintageJeans(): Design {
     ...parts,
     slug: "vintage-wash-baggy-jeans",
     padding: (_, limb) => (limb.startsWith("foot") ? 0.013 : 0),
+    fabric: DENIM,
+    // The worn photos show long, fairly clean legs, so the creases are softer here.
+    folds: denimFolds({ strength: 0.72, swap: true, up: 0.012 }),
     colour: "#4f5353",
     marks,
     trims: trouserTrims(shape, { front: 0.078, back: 0.15, middle: 0.004 }, (on, side) => [
@@ -443,6 +508,347 @@ export function vintageJeans(): Design {
     },
   };
 }
+
+/** Each leg starts out buckled its own way, so the hems stack unevenly. */
+const buckle =
+  (amount: number, turn = 1) =>
+  (y: number, side: 1 | -1): [number, number] => {
+    const low = amount * (1 - ease(0.1, 0.42, y));
+    return [low * 0.016 * Math.sin(y * 21 + side * turn), low * 0.024 * Math.sin(y * 26 + side * turn * 1.3)];
+  };
+const DENIM: Fabric = { bend: 0.021, thickness: 0.011, friction: 0.5 };
+
+/** Creases drawn from the worn photos. The right leg has its own set, because no two legs crease alike. `swap` trades the legs, so two pairs never match. */
+function denimFolds({ strength = 1, swap = false, up = 0 } = {}): Fold[] {
+  const folds = [
+    // Creases stay almost flat above 0.8 m, where the hem of a top has to pass over them.
+    // Hips and thighs, front: short pulls out of the crotch, then long diagonal drags.
+    fold("frontL", 0.02, 0.0012, [-0.005, 0.866], [0.06, 0.85], [0.15, 0.868]),
+    fold("frontL", 0.022, 0.0025, [-0.03, 0.82], [0.05, 0.79], [0.1, 0.735]),
+    fold("frontR", 0.022, 0.0012, [-0.005, 0.85], [0.07, 0.842], [0.16, 0.862]),
+    fold("frontR", 0.026, 0.005, [-0.03, 0.8], [0.04, 0.735], [0.075, 0.63]),
+    fold("frontL", 0.034, 0.007, [0.252, 0.76], [0.226, 0.64], [0.212, 0.5]),
+    fold("frontR", 0.036, 0.007, [0.25, 0.7], [0.16, 0.62], [0.05, 0.575]),
+    // Knees, front.
+    fold("frontL", 0.026, 0.006, [-0.045, 0.575], [0.01, 0.53], [0.1, 0.51]),
+    fold("frontL", 0.03, 0.007, [0.27, 0.45], [0.2, 0.42], [0.11, 0.435]),
+    fold("frontR", 0.03, 0.007, [-0.045, 0.535], [0.02, 0.485], [0.1, 0.45]),
+    fold("frontR", 0.026, 0.006, [0.268, 0.56], [0.2, 0.545], [0.13, 0.56]),
+    // Shins, and the cloth stacking above the shoe.
+    fold("frontL", 0.038, 0.009, [-0.05, 0.4], [0.05, 0.345], [0.2, 0.36]),
+    fold("frontL", 0.04, 0.012, [0.278, 0.3], [0.17, 0.235], [0.03, 0.26]),
+    fold("frontL", 0.036, 0.011, [-0.05, 0.19], [0.08, 0.15], [0.24, 0.185]),
+    fold("frontR", 0.04, 0.01, [0.274, 0.4], [0.16, 0.335], [0.03, 0.355]),
+    fold("frontR", 0.038, 0.012, [-0.05, 0.28], [0.07, 0.215], [0.23, 0.25]),
+    fold("frontR", 0.036, 0.011, [0.28, 0.17], [0.15, 0.125], [0.0, 0.16]),
+    // Under the seat.
+    fold("backL", 0.026, 0.006, [-0.01, 0.785], [0.09, 0.745], [0.2, 0.775]),
+    fold("backL", 0.032, 0.007, [-0.03, 0.735], [0.06, 0.68], [0.19, 0.665]),
+    fold("backR", 0.028, 0.006, [0.0, 0.77], [0.11, 0.728], [0.22, 0.745]),
+    fold("backR", 0.034, 0.008, [-0.03, 0.71], [0.08, 0.64], [0.17, 0.6]),
+    // Behind the knees, zigzags that cross into a honeycomb.
+    fold("backL", 0.024, 0.006, [-0.045, 0.6], [0.02, 0.572], [0.1, 0.592], [0.17, 0.57]),
+    fold("backL", 0.026, 0.008, [0.25, 0.575], [0.19, 0.527], [0.12, 0.545], [0.02, 0.505]),
+    fold("backL", 0.024, 0.007, [-0.045, 0.535], [0.05, 0.5], [0.13, 0.512], [0.21, 0.468]),
+    fold("backL", 0.026, 0.006, [0.245, 0.488], [0.18, 0.45], [0.08, 0.462], [-0.02, 0.425]),
+    fold("backR", 0.026, 0.007, [0.245, 0.585], [0.17, 0.554], [0.09, 0.57], [0.0, 0.53]),
+    fold("backR", 0.024, 0.008, [-0.045, 0.565], [0.06, 0.52], [0.15, 0.54], [0.24, 0.5]),
+    fold("backR", 0.028, 0.007, [0.25, 0.52], [0.17, 0.484], [0.07, 0.49], [-0.01, 0.455]),
+    fold("backR", 0.022, 0.005, [-0.045, 0.47], [0.05, 0.436], [0.14, 0.45]),
+    // Long pulls running down from the knee.
+    fold("backL", 0.03, 0.006, [0.2, 0.47], [0.215, 0.38], [0.18, 0.28]),
+    fold("backR", 0.03, 0.006, [0.03, 0.45], [0.06, 0.36], [0.04, 0.26]),
+    // Calves and the stack behind the shoe.
+    fold("backL", 0.036, 0.009, [0.274, 0.4], [0.15, 0.345], [0.0, 0.375]),
+    fold("backL", 0.04, 0.012, [-0.05, 0.3], [0.08, 0.235], [0.25, 0.265]),
+    fold("backL", 0.036, 0.011, [0.28, 0.17], [0.13, 0.13], [-0.03, 0.17]),
+    fold("backR", 0.038, 0.01, [-0.048, 0.375], [0.08, 0.32], [0.24, 0.355]),
+    fold("backR", 0.04, 0.012, [0.278, 0.265], [0.14, 0.205], [-0.02, 0.245]),
+    fold("backR", 0.034, 0.01, [-0.05, 0.15], [0.09, 0.105], [0.25, 0.14]),
+  ];
+  return folds.map(({ piece, line, width, height }) => ({
+    piece: swap ? piece.slice(0, -1) + (piece.endsWith("L") ? "R" : "L") : piece,
+    line: line.map(([x, y]): Point => [x, y + up]),
+    width,
+    height: height * strength,
+  }));
+}
+
+/** The same wide leg with slanted pockets, sewn-on knee panels and rips that show dark denim behind. */
+export function doubleKneeJeans(): Design {
+  const { parts, shape } = wideLeg({ sway: buckle(1) });
+  const marks = {
+    pocket: [[0.135, 1.004], [0.17, 0.955], [0.237, 0.886]] as Point[],
+    back: [[0.042, 0.95], [0.05, 0.802], [0.114, 0.772], [0.178, 0.802], [0.186, 0.95]] as Point[],
+    yoke: [[0, 0.956], [0.24, 0.986]] as Point[],
+    panel: [[0.251, 0.828], [0.092, 0.81], ...curve([[0.088, 0.784], [0.05, 0.727], [0.004, 0.665]], 6), [0.004, 0.44], [0.01, 0.275], [0.272, 0.294]] as Point[],
+    // On the character's left leg: the big hole, the small rip below it, and its loose thread.
+    hole: [[0.056, 0.624], [0.066, 0.63], [0.079, 0.628], [0.086, 0.637], [0.136, 0.639], [0.192, 0.651], [0.189, 0.614], [0.18, 0.581], [0.126, 0.567], [0.078, 0.558], [0.061, 0.576]] as Point[],
+    ripL: [[0.07, 0.462], [0.108, 0.466], [0.164, 0.483]] as Point[],
+    threadL: [[0.071, 0.461], [0.068, 0.436], [0.0715, 0.413], [0.069, 0.39]] as Point[],
+    // On the right leg: the wide rip and its thread.
+    ripR: [[0.106, 0.494], [0.156, 0.504], [0.219, 0.514]] as Point[],
+    threadR: [[0.106, 0.491], [0.103, 0.466], [0.096, 0.439], [0.091, 0.414]] as Point[],
+  };
+  const around = { width: 0.013, height: 0.0032 };
+  const thread = { width: 0.0056, height: 0.0036 };
+  return {
+    ...parts,
+    slug: "ripped-double-knee-jeans",
+    padding: (_, limb) => (limb.startsWith("foot") ? 0.013 : 0),
+    fabric: DENIM,
+    colour: "#7f909c",
+    marks,
+    folds: denimFolds(),
+    recesses: [
+      { piece: "frontL", outline: marks.hole, depth: 0.008 },
+      { piece: "frontL", outline: [...marks.ripL, ...beside(marks.ripL, -0.022).reverse()], depth: 0.005 },
+      { piece: "frontR", outline: [...marks.ripR, ...beside(marks.ripR, -0.03).reverse()], depth: 0.005 },
+    ],
+    trims: trouserTrims(shape, { front: 0.082, back: 0.16, middle: 0.004 }, (on, side) => [
+      on(true, marks.pocket, SEAM),
+      on(true, beside(marks.panel, 0.004), { width: 0.008, height: 0.002 }),
+      on(false, [...marks.back, marks.back[0]!], { width: 0.006, height: 0.0022 }),
+      on(false, marks.yoke, SEAM),
+      on(false, beside(shape(BACK_FORK).centre!, 0.005), SEAM),
+      ...(side === "L"
+        ? [
+            on(true, [[0.036, 1.0], [0.036, 0.905], [0.024, 0.878], [0.004, 0.866]], { width: 0.006, height: 0.0014 }),
+            on(true, [...marks.hole, marks.hole[0]!], around),
+            on(true, beside(marks.ripL, 0.006), around),
+            on(true, marks.threadL, thread),
+          ]
+        : [on(true, beside(marks.ripR, 0.009), around), on(true, marks.threadR, thread)]),
+    ]),
+    studs: [{ piece: "frontL", at: [0.009, 1.024], radius: 0.0088, height: 0.0036, lift: 0.0042 }],
+    sheet: {
+      width: 1.57,
+      height: 1.1,
+      at: { frontL: [0.065, 0.03], frontR: [0.68, 0.03], backL: [0.845, 0.03], backR: [1.46, 0.03] },
+    },
+  };
+}
+
+/** Reads how wide a panel is at one height from its outer seam. */
+const seamAt = (line: Point[]) => (y: number) => {
+  const i = Math.max(1, line.findIndex((p, k) => k > 0 && (line[k - 1]![1] - y) * (p[1] - y) <= 0));
+  const [a, b] = [line[i - 1]!, line[i]!];
+  return a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1] || 1);
+};
+
+/** Where the legs and the pockets' own patches sit on a cargo pant's texture sheet. */
+const cargoSheet = (patches: Patch[]): Design["sheet"] => {
+  const at: Record<string, Point> = { frontL: [0.06, 0.03], frontR: [0.64, 0.03], backL: [0.805, 0.03], backR: [1.385, 0.03] };
+  let y = 0.015;
+  for (const { name, size } of patches) {
+    if (at[name]) continue;
+    at[name] = [1.5, y];
+    y += size[1] + 0.014;
+  }
+  return { width: 1.508 + Math.max(...patches.map(({ size }) => size[0])), height: 1.1, at };
+};
+
+/** The camo pair's worn spots, each a line on its panel and a width in metres. Read off the front and back photos. */
+const CAMO_RIPS: Record<string, Rip[]> = {
+  frontR: [
+    { line: [[0.152, 0.782], [0.153, 0.762]], width: 0.008 },
+    { line: [[0.135, 0.818], [0.132, 0.787], [0.118, 0.772], [0.108, 0.769]], width: 0.015 },
+    { line: [[0.156, 0.394], [0.158, 0.38], [0.153, 0.369]], width: 0.01 },
+    { line: [[0.205, 0.342], [0.203, 0.31], [0.187, 0.29], [0.176, 0.265]], width: 0.014 },
+    { line: [[0.142, 0.238], [0.143, 0.216]], width: 0.011 },
+  ],
+  frontL: [
+    { line: [[0.112, 0.846], [0.114, 0.82]], width: 0.013 },
+    { line: [[0.05, 0.77], [0.08, 0.763], [0.112, 0.773]], width: 0.022, bare: true },
+    { line: [[0.104, 0.767], [0.101, 0.754], [0.094, 0.744]], width: 0.009 },
+    { line: [[0.04, 0.64], [0.046, 0.616], [0.062, 0.602], [0.082, 0.601]], width: 0.013 },
+    { line: [[0.105, 0.428], [0.128, 0.412], [0.152, 0.414], [0.168, 0.402]], width: 0.018 },
+    { line: [[0.136, 0.418], [0.142, 0.392]], width: 0.012 },
+    { line: [[0.171, 0.352], [0.173, 0.328]], width: 0.011 },
+    { line: [[0.094, 0.312], [0.108, 0.297], [0.112, 0.278]], width: 0.011 },
+    { line: [[0.122, 0.313], [0.11, 0.297]], width: 0.009 },
+  ],
+  backL: [
+    { line: [[0.143, 0.864], [0.15, 0.836], [0.128, 0.803]], width: 0.006 },
+    { line: [[0.1, 0.868], [0.098, 0.84]], width: 0.006 },
+    { line: [[0.08, 0.85], [0.076, 0.81]], width: 0.007 },
+  ],
+  backR: [
+    { line: [[0.086, 0.835], [0.084, 0.8]], width: 0.006 },
+    { line: [[0.118, 0.806], [0.131, 0.803]], width: 0.015 },
+  ],
+  pouchR: [{ line: [[0.103, 0.092], [0.105, 0.068], [0.094, 0.05]], width: 0.014 }],
+  pouchL: [{ line: [[0.053, 0.11], [0.068, 0.082], [0.082, 0.052]], width: 0.009 }],
+  flapR: [{ line: [[0.052, 0.058], [0.062, 0.048], [0.071, 0.056]], width: 0.013 }],
+};
+
+/** The cargos end here on the pattern, so they are long enough to break once over the shoe but not to pile up on the floor. */
+const CARGO_HEM = 0.102;
+
+/** Straight hems: creases fade out towards the ankle instead of pushing the hem outwards. */
+const calmHem = (folds: Fold[]) => folds.map((one) => ({ ...one, height: one.height * mix(0.3, 1, ease(0.14, 0.4, one.line[Math.floor(one.line.length / 2)]![1])) }));
+
+/** Very wide cargos with an elastic back, a curved front seam from pocket to hem, and puffed zip pockets on the thighs. The chart's hip is 114 cm around; it is cut to 100 here so tops hang over it cleanly. */
+export function zipCargos(): Design {
+  const outer: Point[] = [[0.2, 1.045], [0.23, 0.96], [0.245, 0.83], [0.279, 0.62], [0.284, 0.4], [0.284, 0.15], [0.284, CARGO_HEM]];
+  const { parts, shape } = trousers({
+    outer,
+    crotch: [0.88, 0.785, 0.75],
+    inner: [[-0.044, 0.6], [-0.046, 0.35], [-0.049, CARGO_HEM]],
+    split: [0.715, 0.87],
+    pelvis: [0.8, 0.88],
+    leg: () => ({ middle: 0.12, width: 0.11, depth: 0.117, square: 2, ahead: 0.01 }),
+    hip: [0.19, 0.135],
+    sway: buckle(0.3, 1.6),
+    hang: (y) => (y > 0.5 ? y : mix(0.125, 0.5, (y - CARGO_HEM) / (0.5 - CARGO_HEM))),
+  });
+  const pocket = (side: Side): Pouch => ({
+    side,
+    reach: [0.142, 0.118],
+    bottom: [0.392, 0.394, 0.396, 0.394, 0.392],
+    top: [0.6, 0.63, 0.65, 0.64, 0.62],
+    depth: 0.0125,
+    bulge: 0.0055,
+    corner: 0.012,
+    flap: { top: [0.626, 0.65, 0.67, 0.662, 0.65], bottom: [0.555, 0.576, 0.598, 0.59, 0.582], puff: 0.003 },
+    tab: { across: 0.09, length: 0.064, width: 0.012 },
+  });
+  const patches = (["L", "R"] as const).flatMap((side) => pouch(pocket(side)));
+  const seam = seamAt(curve(outer));
+  const marks = {
+    // The pocket opening runs on into a seam that passes behind the cargo pocket and down to the hem.
+    pocket: curve([[0.14, 1.004], [0.168, 0.93], [0.205, 0.84], [0.207, 0.7], [0.192, 0.5], [0.18, 0.33], [0.19, CARGO_HEM + 0.002]], 6),
+    opening: curve([[0.132, 1.004], [0.158, 0.93], [0.196, 0.85]], 6),
+    back: [[0.05, 0.928], [0.048, 0.768], [0.058, 0.748], [0.08, 0.74], [0.18, 0.738], [0.2, 0.748], [0.208, 0.77], [0.21, 0.905]] as Point[],
+    yoke: curve([[0, 0.94], [0.08, 0.937], [0.16, 0.922], [0.255, 0.888]], 6),
+    kneeFront: [[0.181, 0.326], [0.286, 0.322]] as Point[],
+    kneeBack: [[-0.05, 0.318], [0.286, 0.318]] as Point[],
+    dart: [[-0.046, 0.5], [0.0, 0.487], [0.035, 0.49]] as Point[],
+    pouchFront: footprint(pocket("L"), true, seam),
+    pouchBack: footprint(pocket("L"), false, seam),
+  };
+  return {
+    ...parts,
+    slug: "zip-pocket-baggy-cargos",
+    padding: (_, limb) => (limb.startsWith("foot") ? 0.013 : 0),
+    fabric: DENIM,
+    grain: 0.0166,
+    folds: [
+      ...calmHem(denimFolds({ strength: 0.78, up: 0.006 })),
+      // The flat photos show the knees creased inwards from a short dart.
+      fold("frontL", 0.026, 0.007, [-0.03, 0.47], [0.04, 0.43], [0.13, 0.475]),
+      fold("frontR", 0.026, 0.007, [-0.03, 0.455], [0.05, 0.41], [0.14, 0.44]),
+    ],
+    colour: "#363638",
+    finish: {},
+    marks,
+    patches,
+    trims: trouserTrims(shape, { front: 0.098, middle: 0.004, loop: { width: 0.021, from: 0.984 } }, (on, side) => [
+      on(true, beside(marks.pocket, -0.004), SEAM),
+      on(false, [...marks.back, marks.back[0]!], { width: 0.006, height: 0.0022 }),
+      on(false, marks.yoke, SEAM),
+      on(false, marks.kneeBack, SEAM),
+      on(true, marks.kneeFront, SEAM),
+      on(false, beside(shape(BACK_FORK).centre!, 0.005), SEAM),
+      ...(side === "L" ? [on(true, [[0.036, 1.0], [0.036, 0.905], [0.024, 0.878], [0.004, 0.866]], { width: 0.006, height: 0.0014 })] : []),
+    ]),
+    studs: [{ piece: "frontL", at: [0.009, 1.024], radius: 0.0088, height: 0.0036, lift: 0.0042, plain: true }],
+    sheet: cargoSheet(patches),
+  };
+}
+
+/** Straight cargos in dark camouflage with flat pleated pockets, a raw pocket edge and many small worn spots. Between S and M: hip 102 cm around. */
+export function camoCargos(): Design {
+  const outer: Point[] = [[0.2, 1.045], [0.23, 0.96], [0.25, 0.83], [0.255, 0.62], [0.251, 0.4], [0.248, 0.15], [0.248, CARGO_HEM]];
+  const { parts, shape } = trousers({
+    outer,
+    crotch: [0.885, 0.795, 0.762],
+    inner: [[-0.044, 0.6], [-0.046, 0.35], [-0.049, CARGO_HEM]],
+    split: [0.727, 0.88],
+    leg: () => ({ middle: 0.115, width: 0.104, depth: 0.112, square: 2, ahead: 0.01 }),
+    hip: [0.19, 0.135],
+    sway: buckle(0.3, -2.1),
+    hang: (y) => (y > 0.5 ? y : mix(0.125, 0.5, (y - CARGO_HEM) / (0.5 - CARGO_HEM))),
+  });
+  const pocket = (side: Side): Pouch => ({
+    side,
+    reach: [0.15, 0.12],
+    bottom: [0.497, 0.499, 0.502],
+    top: [0.707, 0.709, 0.71],
+    depth: 0.007,
+    bulge: 0.004,
+    corner: 0.003,
+    flap: { top: [0.734, 0.739, 0.74], bottom: [0.666, 0.67, 0.673], puff: 0.002 },
+  });
+  const patches = (["L", "R"] as const).flatMap((side) => pouch(pocket(side)));
+  const seam = seamAt(curve(outer));
+  const marks = {
+    pocket: curve([[0.112, 1.004], [0.137, 0.94], [0.212, 0.862]], 8),
+    back: [[0.042, 0.922], [0.046, 0.797], [0.106, 0.772], [0.17, 0.792], [0.176, 0.922]] as Point[],
+    yoke: [[0, 0.96], [0.24, 0.982]] as Point[],
+    // From the inside of the thigh to the middle of the hem.
+    seam: curve([[-0.03, 0.72], [0.03, 0.662], [0.068, 0.59], [0.09, 0.44], [0.088, 0.2], [0.082, CARGO_HEM + 0.002]], 6),
+    sideSeam: [[0.205, 0.868], [0.19, 0.78], [0.186, 0.69]] as Point[],
+    pouchFront: footprint(pocket("L"), true, seam),
+    pouchBack: footprint(pocket("L"), false, seam),
+  };
+  return {
+    ...parts,
+    slug: "ripped-camo-cargos",
+    padding: (_, limb) => (limb.startsWith("foot") ? 0.013 : 0),
+    fabric: DENIM,
+    grain: 0.0164,
+    folds: calmHem(denimFolds({ strength: 0.68, swap: true, up: -0.02 })),
+    rips: CAMO_RIPS,
+    // The larger holes are really set back into the leg.
+    recesses: Object.entries(CAMO_RIPS).flatMap(([piece, rips]) =>
+      /^(front|back)/.test(piece)
+        ? rips.filter(({ width }) => width >= 0.013).map(({ line, width }) => ({ piece, outline: [...beside(line, width * 0.55), ...beside(line, -width * 0.55).reverse()], depth: 0.0035 }))
+        : [],
+    ),
+    colour: "#343130",
+    marks,
+    patches,
+    trims: trouserTrims(shape, { front: 0.062, back: 0.17, middle: 0.004 }, (on, side) => [
+      on(true, marks.pocket, SEAM),
+      on(true, beside(marks.seam, 0.004), SEAM),
+      on(false, [...marks.back, marks.back[0]!], { width: 0.006, height: 0.0022 }),
+      on(false, marks.yoke, SEAM),
+      on(false, beside(shape(BACK_FORK).centre!, 0.005), SEAM),
+      ...(side === "L" ? [on(true, [[0.036, 1.0], [0.036, 0.905], [0.024, 0.878], [0.004, 0.866]], { width: 0.006, height: 0.0014 })] : []),
+    ]),
+    studs: [{ piece: "frontL", at: [0.009, 1.024], radius: 0.0088, height: 0.0036, lift: 0.0042 }],
+    sheet: cargoSheet(patches),
+  };
+}
+
+/** Heavy fleece only makes wide, rounded folds: slouch over the band, drags from the armpits, stacked sleeves. */
+const fleeceFolds = (ripped: boolean): Fold[] => [
+  fold("frontL", 0.04, 0.008, [0.325, 1.15], [0.25, 1.06], [0.215, 0.95]),
+  fold("frontL", 0.036, 0.006, [0.315, 1.21], [0.21, 1.165], [0.1, 1.19]),
+  fold("frontL", 0.036, 0.007, [0.31, 0.945], [0.2, 0.905], [0.05, 0.925]),
+  fold("frontR", 0.04, 0.008, [0.325, 1.12], [0.23, 1.055], [0.17, 1.075]),
+  fold("frontR", 0.038, 0.007, [0.32, 1.19], [0.24, 1.1], [0.235, 0.98]),
+  fold("frontR", 0.034, 0.007, [0.3, 0.91], [0.17, 0.885], [0.04, 0.91]),
+  fold("frontL", 0.034, 0.0045, [0.26, 1.4], [0.19, 1.33], [0.16, 1.24]),
+  fold("frontR", 0.034, 0.005, [0.27, 1.38], [0.2, 1.3], [0.185, 1.2]),
+  fold("back", 0.042, 0.008, [0.32, 1.16], [0.18, 1.09], [0.02, 1.115]),
+  fold("back", 0.042, 0.009, [-0.32, 1.13], [-0.16, 1.045], [0.03, 1.03]),
+  fold("back", 0.04, 0.008, [0.31, 1.02], [0.15, 0.965], [-0.05, 0.975]),
+  fold("back", 0.036, 0.008, [-0.3, 0.945], [-0.08, 0.9], [0.2, 0.915]),
+  fold("back", 0.036, 0.005, [-0.24, 1.36], [-0.12, 1.29], [-0.08, 1.2]),
+  ...["sleeveL", "sleeveR"].flatMap((piece, i) => {
+    const by = i * -0.018 + (ripped ? -0.012 : 0);
+    return [
+      fold(piece, 0.036, 0.008, [0.26, -0.09], [0.15, -0.16 + by], [0.02, -0.18]),
+      fold(piece, 0.036, 0.008, [-0.25, -0.11], [-0.13, -0.19 + by], [0.0, -0.225]),
+      fold(piece, 0.032, 0.0095, [0.2, -0.275 + by], [0.1, -0.25], [-0.04, -0.29]),
+      fold(piece, 0.032, 0.009, [0.19, -0.335], [0.05, -0.325 + by], [-0.1, -0.365]),
+      fold(piece, 0.034, 0.0105, [-0.17, -0.4], [-0.02, -0.42 + by], [0.15, -0.385]),
+      fold(piece, 0.028, 0.0095, [0.15, -0.455], [0.0, -0.468 + by * 0.6], [-0.14, -0.45]),
+    ];
+  }),
+];
 
 /** Zip hoodie, hood down. No size chart on the listing: cut from the photo's proportions, 66 cm across to go over a loose top. */
 export function zipHoodie(ripped = false): Design {
@@ -667,7 +1073,9 @@ export function zipHoodie(ripped = false): Design {
     // The hood has to lie clear of the helmet, which tips back when the character looks up.
     clear: { at: [0, 1.685, 0.012], radii: [0.16, 0.165, 0.18] },
     grain: 0.0185,
-    colour: ripped ? "#7c6a67" : "#80678f",
+    colour: ripped ? "#6a5750" : "#80678f",
+    ...(ripped ? { finish: { sheen: [0.15, 0.1, 0.08] as [number, number, number], sheenRoughness: 0.85 } } : {}),
+    folds: fleeceFolds(ripped),
     marks,
     metal: true,
     // Seen in the photos: a plain lining in the hood and a small white label at the neck.

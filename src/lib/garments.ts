@@ -71,6 +71,27 @@ export const TEST_GARMENTS: readonly Garment[] = [
     hides: ["hips", "thighs", "calves"],
   },
   {
+    slug: "ripped-double-knee-jeans",
+    name: "Ripped double-knee jeans",
+    slot: "bottom",
+    modelUrl: "/models/test/ripped-double-knee-jeans.glb",
+    hides: ["hips", "thighs", "calves"],
+  },
+  {
+    slug: "zip-pocket-baggy-cargos",
+    name: "Zip-pocket baggy cargos",
+    slot: "bottom",
+    modelUrl: "/models/test/zip-pocket-baggy-cargos.glb",
+    hides: ["hips", "thighs", "calves"],
+  },
+  {
+    slug: "ripped-camo-cargos",
+    name: "Ripped camo cargos",
+    slot: "bottom",
+    modelUrl: "/models/test/ripped-camo-cargos.glb",
+    hides: ["hips", "thighs", "calves"],
+  },
+  {
     slug: "test-shorts",
     name: "Test shorts",
     slot: "bottom",

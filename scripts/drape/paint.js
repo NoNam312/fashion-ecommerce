@@ -119,6 +119,11 @@ function jeansRelief(ctx, job, scale) {
       ctx.fillRect(-0.02, 1.006, 0.3, 0.06);
       if (front) {
         if (cut.coin && side === -1) patch(cut.coin);
+        if (cut.panel) {
+          line(ctx, inset(cut.panel, 0.006), "#a2a2a2", 0.012);
+          line(ctx, cut.panel, "#3c3c3c", 0.0022);
+        }
+        if (cut.hole) kneeRips(ctx, cut, side, true);
         line(ctx, inset(cut.pocket, -0.004), "#9c9c9c", 0.009);
         line(ctx, cut.pocket, "#383838", 0.002);
         if (side === 1) line(ctx, cut.fly, "#9a9a9a", 0.006);
@@ -156,12 +161,21 @@ function fadeBrushes(ctx, next) {
       }
     }
   };
-  return { glow, worn };
+  // Soft edges come from stacked strokes: blurring each one overloads the browser.
+  const streak = (from, via, to, strength, width, soft) => {
+    const path = bend(from, via, to, 30);
+    path.slice(1).forEach((p, k) => {
+      // Broken up along its length, like real wear.
+      const alpha = (strength * Math.sin(((k + 1) / 31) * Math.PI) * (0.35 + 1.3 * noise(p[0] * 45 + from[1] * 900, p[1] * 60))) / 4;
+      for (const more of [-0.5, 0.5, 1.5, 2.5]) line(ctx, [path[k], p], `rgba(255,255,255,${alpha})`, width + soft * more);
+    });
+  };
+  return { glow, worn, streak };
 }
 
 function jeansFade(ctx, job, scale) {
   const next = random(41);
-  const { glow, worn } = fadeBrushes(ctx, next);
+  const { glow, worn, streak } = fadeBrushes(ctx, next);
   eachJeanPiece(job, (name, edges, side, front) =>
     onPiece(ctx, job, scale, name, () => {
       ctx.save();
@@ -177,13 +191,7 @@ function jeansFade(ctx, job, scale) {
           const y = 0.985 - i * 0.0185 + (next() - 0.5) * 0.006;
           const from = [0.03 + next() * 0.02, y - 0.012 - i * 0.0015];
           const to = [0.175 + next() * 0.045, y + 0.004 - i * 0.001];
-          const path = bend(from, [(from[0] + to[0]) / 2, y - 0.002 + (next() - 0.5) * 0.012], to, 30);
-          ctx.filter = `blur(${0.0016 * scale}px)`;
-          path.slice(1).forEach((p, k) => {
-            const strength = Math.sin(((k + 1) / 31) * Math.PI) * (0.2 + next() * 0.05);
-            line(ctx, [path[k], p], `rgba(255,255,255,${strength})`, 0.0055);
-          });
-          ctx.filter = "none";
+          streak(from, [(from[0] + to[0]) / 2, y - 0.002 + (next() - 0.5) * 0.012], to, 0.24, 0.0055, 0.0022);
         }
       } else {
         glow(0.115, 0.71, 0.085, 0.17, 0, 0.5);
@@ -192,9 +200,7 @@ function jeansFade(ctx, job, scale) {
         // Creases behind the knee.
         for (let i = 0; i < 5; i++) {
           const y = 0.53 - i * 0.028;
-          ctx.filter = `blur(${0.003 * scale}px)`;
-          line(ctx, bend([0.02 + next() * 0.03, y], [0.12, y - 0.018], [0.22 + next() * 0.03, y + 0.008]), "rgba(255,255,255,.09)", 0.006);
-          ctx.filter = "none";
+          streak([0.02 + next() * 0.03, y], [0.12, y - 0.018], [0.22 + next() * 0.03, y + 0.008], 0.12, 0.006, 0.003);
         }
       }
       ctx.restore();
@@ -225,15 +231,46 @@ function jeansFade(ctx, job, scale) {
 
 function jeansThread(ctx, job, scale) {
   const cut = jeansCut(job);
-  const { yarn: thread, chevrons } = DENIM[job.slug];
+  const { yarn: thread, chevrons, pinch: dye, loops, canvas } = DENIM[job.slug];
+  const next = random(131);
+  /** Dye stays dark where thick seams pinch the cloth, in short uneven bars across the seam. */
+  const pinch = (points, width) => {
+    line(ctx, points, `rgba(${dye},.2)`, width);
+    // Canvas is dyed as a finished garment, so its seams stay one even colour.
+    if (canvas) return;
+    for (let i = 1; i < points.length; i++) {
+      const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
+      const size = Math.hypot(bx - ax, by - ay);
+      const [nx, ny] = [(-(by - ay) / size) * width * 0.5, ((bx - ax) / size) * width * 0.5];
+      for (let s = next() * 0.004; s < size; s += 0.0045 + next() * 0.005) {
+        const [x, y] = [mix(ax, bx, s / size), mix(ay, by, s / size)];
+        line(ctx, [[x - nx, y - ny], [x + nx, y + ny]], `rgba(${dye},${0.12 + next() * 0.34})`, 0.0016 + next() * 0.0018);
+      }
+    }
+  };
   eachJeanPiece(job, (name, edges, side, front) =>
     onPiece(ctx, job, scale, name, () => {
       const rows = (points, ...offsets) => offsets.forEach((by) => stitch(ctx, inset(points, side * by), thread));
+      for (const edge of ["outer", "inner", "centre"]) pinch(inset(edges[edge], side * 0.0065), 0.008);
+      pinch(inset(edges.hem, side * 0.011), 0.017);
       if (front) rows(edges.outer, 0.0035, 0.0095);
       rows(edges.inner, 0.0035, 0.0095);
       rows(edges.centre, 0.0035, 0.0095);
       rows(edges.hem, 0.02, 0.026);
       ctx.scale(side, 1);
+      for (const y of [1.0105, 1.0375]) pinch([[0, y], [0.24, y]], 0.008);
+      // The loops cast a line of shadow down each side.
+      const half = (loops[2] ?? 0.011) / 2 + 0.0023;
+      for (const x of (front ? [loops[0]] : [0.004, loops[1]]).filter(Boolean)) for (const by of [-half, half]) line(ctx, [[x + by, loops[3] ?? 0.992], [x + by, 1.044]], canvas ? `rgba(${dye},.8)` : "rgba(20,26,36,.55)", 0.0032);
+      if (canvas) for (const x of front ? [loops[0]] : [0.004]) for (const by of [-half + 0.0055, half - 0.0055]) stitch(ctx, [[x + by, loops[3]], [x + by, 1.044]], thread);
+      if (front) {
+        pinch(inset(cut.pocket, -0.0065), 0.008);
+        if (cut.panel) pinch(inset(cut.panel, 0.0065), 0.009);
+        if (side === 1) pinch(cut.fly, 0.009);
+      } else {
+        pinch(inset(cut.back, 0.0065), 0.008);
+        pinch(cut.yoke.map(([x, y]) => [x, y + 0.007]), 0.009);
+      }
       stitch(ctx, [[0, 1.009], [0.25, 1.009]], thread);
       stitch(ctx, [[0, 1.039], [0.25, 1.039]], thread);
       if (front) {
@@ -242,12 +279,14 @@ function jeansThread(ctx, job, scale) {
           stitch(ctx, cut.coin.slice(2).map(([x, y]) => [x - 0.003, y]), thread);
           for (const down of [0.004, 0.0095]) stitch(ctx, cut.coin.slice(1, 3).map(([x, y]) => [x, y - down]), thread);
         }
+        if (cut.panel) for (const by of [0.0035, 0.0095]) stitch(ctx, inset(cut.panel, by), thread);
         stitch(ctx, inset(cut.pocket, -0.0035), thread);
         stitch(ctx, inset(cut.pocket, -0.0095), thread);
         if (side === 1) {
           stitch(ctx, cut.fly, thread);
           stitch(ctx, cut.fly.map(([x, y]) => [x + 0.006, y - 0.002]), thread);
         }
+        if (cut.hole) kneeRips(ctx, cut, side);
       } else {
         if (chevrons) {
           stitch(ctx, shrink(cut.back, [0.117, 0.885], 0.94, 0.955), thread);
@@ -270,20 +309,40 @@ function jeansThread(ctx, job, scale) {
   );
 }
 
+/** Paler seams, turned hem, waistband, belt loops and pocket edges, where denim rubs first. */
+function rubEdges(ctx, cut, worn, next, edges, side, front, loops) {
+  worn(inset(edges.outer, side * 0.012), 0.24, 0.0024);
+  worn(inset(edges.inner, side * 0.012), 0.24, 0.0024);
+  worn(inset(edges.centre, side * 0.012), 0.24, 0.0024);
+  worn(inset(edges.hem, side * 0.0015), 0.62, 0.0032);
+  worn(inset(edges.hem, side * 0.021), 0.42, 0.0028);
+  // Roping: short slanted rubs where the turned hem twists.
+  const [a, b] = edges.hem;
+  for (let i = 0; i < 46; i++) {
+    const x = mix(a[0], b[0], (i + next() * 0.5) / 46);
+    line(ctx, [[x, a[1] + 0.003], [x + side * 0.005, a[1] + 0.018]], `rgba(255,255,255,${0.12 + next() * 0.26})`, 0.0026);
+  }
+  ctx.scale(side, 1);
+  worn([[0, 1.0425], [0.24, 1.0425]], 0.42, 0.0024);
+  worn([[0, 1.0055], [0.24, 1.0055]], 0.36, 0.0024);
+  if (front) {
+    line(ctx, cut.pocket, "rgba(255,255,255,.5)", 0.0026);
+    worn(cut.pocket, 0.3, 0.0022);
+    if (side === 1) worn(inset(cut.fly, 0.003), 0.34, 0.0024);
+    else if (cut.coin) worn(cut.coin.slice(1, 3), 0.45, 0.0022);
+    for (const x of loops) for (const by of [-0.0048, 0.0048]) line(ctx, [[x + by, 0.994], [x + by, 1.043]], "rgba(255,255,255,.2)", 0.0016);
+  } else {
+    worn(cut.back, 0.46, 0.0026);
+    line(ctx, [cut.back[0], cut.back.at(-1)], "rgba(255,255,255,.34)", 0.0026);
+    worn(cut.yoke, 0.36, 0.0028);
+  }
+}
+
 /** Sandy tint over the thighs and seat that stops at the knee, on teal-grey denim with a turned hem. */
 function vintageFade(ctx, job, scale) {
   const next = random(57);
-  const { glow, worn } = fadeBrushes(ctx, next);
+  const { glow, worn, streak } = fadeBrushes(ctx, next);
   const cut = jeansCut(job);
-  // Soft edges come from stacked strokes: blurring each one overloads the browser.
-  const streak = (from, via, to, strength, width, soft) => {
-    const path = bend(from, via, to, 30);
-    path.slice(1).forEach((p, k) => {
-      // Broken up along its length, like real wear.
-      const alpha = (strength * Math.sin(((k + 1) / 31) * Math.PI) * (0.35 + 1.3 * noise(p[0] * 45 + from[1] * 900, p[1] * 60))) / 4;
-      for (const more of [-0.5, 0.5, 1.5, 2.5]) line(ctx, [path[k], p], `rgba(255,255,255,${alpha})`, width + soft * more);
-    });
-  };
   eachJeanPiece(job, (name, edges, side, front) =>
     onPiece(ctx, job, scale, name, () => {
       ctx.save();
@@ -314,38 +373,457 @@ function vintageFade(ctx, job, scale) {
         }
       }
       ctx.restore();
-      worn(inset(edges.outer, side * 0.012), 0.24, 0.0024);
-      worn(inset(edges.inner, side * 0.012), 0.24, 0.0024);
-      worn(inset(edges.centre, side * 0.012), 0.24, 0.0024);
-      worn(inset(edges.hem, side * 0.0015), 0.62, 0.0032);
-      worn(inset(edges.hem, side * 0.021), 0.42, 0.0028);
-      // Roping: short slanted rubs where the turned hem twists.
-      const [a, b] = edges.hem;
-      for (let i = 0; i < 46; i++) {
-        const x = mix(a[0], b[0], (i + next() * 0.5) / 46);
-        line(ctx, [[x, a[1] + 0.003], [x + side * 0.005, a[1] + 0.018]], `rgba(255,255,255,${0.12 + next() * 0.26})`, 0.0026);
-      }
+      rubEdges(ctx, cut, worn, next, edges, side, front, [0.078, 0.15]);
+    }),
+  );
+}
+
+/** Light blue wash: nearly white knee panels, a pale seat, and faint whiskers. */
+function kneeFade(ctx, job, scale) {
+  const next = random(73);
+  const { glow, worn, streak } = fadeBrushes(ctx, next);
+  const cut = jeansCut(job);
+  eachJeanPiece(job, (name, edges, side, front) =>
+    onPiece(ctx, job, scale, name, () => {
+      ctx.save();
       ctx.scale(side, 1);
-      worn([[0, 1.0425], [0.24, 1.0425]], 0.42, 0.0024);
-      worn([[0, 1.0055], [0.24, 1.0055]], 0.36, 0.0024);
       if (front) {
-        line(ctx, cut.pocket, "rgba(255,255,255,.5)", 0.0026);
-        worn(cut.pocket, 0.3, 0.0022);
-        if (side === 1) worn(inset(cut.fly, 0.003), 0.34, 0.0024);
-        else worn(cut.coin.slice(1, 3), 0.45, 0.0022);
-        for (const x of [0.078, 0.15]) for (const by of [-0.0048, 0.0048]) line(ctx, [[x + by, 0.994], [x + by, 1.043]], "rgba(255,255,255,.2)", 0.0016);
+        glow(0.12, 0.88, 0.13, 0.1, 0, 0.16);
+        for (let i = 0; i < 18; i++) {
+          const y = 0.94 - i * 0.0125 + (next() - 0.5) * 0.012;
+          const from = 0.015 + next() * 0.07;
+          streak([from, y - 0.012 - next() * 0.008], [0.11, y + (next() - 0.4) * 0.014], [from + 0.09 + next() * 0.12, y + (next() - 0.2) * 0.014], 0.09 + next() * 0.15, 0.004 + next() * 0.005, 0.0034);
+        }
+        // The panels were bleached on their own, so the fade stops at their seams.
+        ctx.save();
+        trace(ctx, cut.panel);
+        ctx.clip();
+        glow(0.13, 0.62, 0.17, 0.25, 0, 0.7);
+        glow(0.14, 0.7, 0.14, 0.17, 0, 0.42);
+        glow(0.13, 0.48, 0.14, 0.17, 0, 0.36);
+        ctx.restore();
       } else {
-        worn(cut.back, 0.46, 0.0026);
-        line(ctx, [cut.back[0], cut.back.at(-1)], "rgba(255,255,255,.34)", 0.0026);
-        worn(cut.yoke, 0.36, 0.0028);
+        glow(0.115, 0.735, 0.105, 0.14, 0, 0.72);
+        glow(0.115, 0.79, 0.085, 0.07, 0, 0.36);
+        glow(0.12, 0.62, 0.08, 0.12, 0, 0.2);
+      }
+      ctx.restore();
+      rubEdges(ctx, cut, worn, next, edges, side, front, [0.082]);
+      if (front) {
+        worn(inset(cut.panel, 0.0015), 0.4, 0.0024);
+        worn(inset(cut.panel, 0.0125), 0.22, 0.002);
       }
     }),
   );
 }
 
+/** Rips in the knee panels: frayed cream edges, loose cross threads, and dark denim behind. `bumps` paints their height instead. */
+function kneeRips(ctx, cut, side, bumps = false) {
+  const next = random(side === 1 ? 211 : 223);
+  const pick = (light, dark) => (bumps ? (next() < 0.7 ? "#d0d0d0" : "#8c8c8c") : next() < 0.72 ? light : dark);
+  const cream = () => pick(`rgba(${222 + next() * 18},${219 + next() * 16},${204 + next() * 16},.92)`, "rgba(150,152,150,.8)");
+  const behind = bumps ? "#262626" : "#26364f";
+  /** The torn edge stands proud of the backing, so it drops a soft shadow just inside. */
+  const sunk = (outline) => {
+    if (bumps) return;
+    ctx.save();
+    trace(ctx, outline);
+    ctx.clip();
+    for (const [width, dark] of [[0.034, 0.16], [0.024, 0.2], [0.014, 0.26], [0.007, 0.3]]) line(ctx, [...outline, outline[0]], `rgba(6,10,20,${dark})`, width);
+    ctx.restore();
+  };
+  const along = (points, step, visit) => {
+    for (let i = 1; i < points.length; i++) {
+      const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
+      const size = Math.hypot(bx - ax, by - ay);
+      for (let s = 0; s < size; s += step) visit([mix(ax, bx, s / size), mix(ay, by, s / size)], [-(by - ay) / size, (bx - ax) / size]);
+    }
+  };
+  /** Tufts sticking out of a cut edge, to its left when `reach` is positive. */
+  const fray = (points, reach, width = 0.0011) =>
+    along(points, 0.0011, ([x, y], [nx, ny]) => {
+      const long = reach * (0.35 + 0.9 * next());
+      const slip = (next() - 0.5) * 0.006;
+      line(ctx, bend([x, y], [x + nx * long * 0.5 + slip, y + ny * long * 0.5], [x + nx * long + slip * 0.4, y + ny * long + slip], 5), cream(), width);
+    });
+  /** Torn cloth never has straight edges. */
+  const ragged = (points, by) => {
+    const out = [];
+    along(points, 0.003, ([x, y], [nx, ny]) => {
+      const off = (next() - 0.5) * by;
+      out.push([x + nx * off, y + ny * off]);
+    });
+    return out;
+  };
+  const strand = (points) => {
+    if (!bumps) line(ctx, points.map(([x, y]) => [x + 0.0016, y - 0.001]), "rgba(50,62,76,.4)", 0.0052);
+    for (const by of [-0.0012, 0, 0.0012]) line(ctx, points.map(([x, y], i) => [x + by * 1.5 * Math.cos(i * 2.2), y]), cream(), 0.0021);
+  };
+  if (side === 1) {
+    const hole = ragged([...cut.hole, cut.hole[0]], 0.0045);
+    const ring = [...hole, hole[0]];
+    // The points run clockwise, so the denim around the hole is on their left.
+    if (!bumps) {
+      line(ctx, ring, "rgba(84,98,112,.16)", 0.024);
+      line(ctx, ring, "rgba(214,212,200,.85)", 0.0085);
+    }
+    fray(ring, 0.012);
+    fray(ring, 0.007);
+    trace(ctx, hole);
+    ctx.fillStyle = behind;
+    ctx.fill();
+    if (!bumps) {
+      ctx.save();
+      ctx.clip();
+      for (let i = 0; i < 900; i++) {
+        const [x, y] = [0.05 + next() * 0.15, 0.55 + next() * 0.105];
+        line(ctx, [[x, y], [x + 0.0012, y + 0.003]], next() < 0.5 ? "rgba(66,88,126,.4)" : "rgba(16,24,40,.45)", 0.0008);
+      }
+      line(ctx, cut.hole.slice(0, 6), "rgba(8,12,24,.5)", 0.012);
+      ctx.restore();
+    }
+    sunk(hole);
+    fray(ring, -0.0045);
+    // The short upright nick above the hole.
+    for (let i = 0; i < 14; i++) line(ctx, [[0.138 + next() * 0.007, 0.662 + next() * 0.008], [0.138 + next() * 0.007, 0.682 + next() * 0.012]], cream(), 0.001);
+    rip(cut.ripL, 0.013, 0.013);
+    // Its top edge has peeled back towards the outer seam.
+    fray([[0.126, 0.483], [0.172, 0.501]], 0.009);
+    fray([[0.128, 0.481], [0.174, 0.497]], -0.004);
+    strand(cut.threadL);
+  } else {
+    // A small worn triangle, still closed by its cross threads.
+    const patch = [[0.178, 0.722], [0.212, 0.717], [0.207, 0.696], [0.192, 0.675], [0.181, 0.692]];
+    trace(ctx, patch);
+    ctx.fillStyle = bumps ? "#747474" : "rgba(196,198,196,.9)";
+    ctx.fill();
+    for (let i = 0; i < 26; i++) {
+      const y = 0.679 + next() * 0.038;
+      const half = 0.004 + (y - 0.675) * 0.28;
+      line(ctx, bend([0.1935 - half, y], [0.194, y + (next() - 0.5) * 0.004], [0.1945 + half, y + (next() - 0.5) * 0.003], 6), cream(), 0.001);
+    }
+    if (!bumps) line(ctx, [...patch, patch[0]], "rgba(96,110,122,.55)", 0.0012);
+    fray([...patch, patch[0]], 0.003);
+    rip(cut.ripR, 0.03, 0.012);
+    fray([[0.17, 0.515], [0.213, 0.528], [0.221, 0.55]], 0.007);
+    fray([[0.17, 0.511], [0.215, 0.523]], -0.004);
+    strand(cut.threadR);
+  }
+  /** A sideways rip that narrows at both ends: a dark gap under its top edge, then `below` metres of bare cross threads. */
+  function rip(edge, below, gap) {
+    const top = ragged([...edge, edge.at(-1)].slice(0, -1), 0.003);
+    const wide = (i) => Math.sin(Math.PI * clamp((i + 1) / (top.length + 1))) ** 0.45;
+    const under = (down) => top.map(([x, y], i) => [x, y - down * wide(i)]);
+    const [lower, floor] = [under(gap), ragged(under(gap + below), 0.004)];
+    if (!bumps) line(ctx, floor, "rgba(84,98,112,.3)", 0.007);
+    trace(ctx, [...top, ...floor.slice().reverse()]);
+    ctx.fillStyle = bumps ? "#707070" : "rgba(196,195,185,.97)";
+    ctx.fill();
+    // Cross threads sag between the ends of the rip.
+    const count = Math.round(below * 2100);
+    for (let i = 0; i < count; i++) {
+      const row = under(gap * 0.8 + next() * (below + gap * 0.1));
+      const [from, to] = [Math.floor(next() * 4), row.length - 1 - Math.floor(next() * 4)];
+      const sag = next() * 0.004;
+      const path = row.slice(from, to).map(([x, y], k, all) => [x, y - sag * Math.sin((k / all.length) * Math.PI)]);
+      line(ctx, path, next() < 0.22 && !bumps ? "rgba(120,124,122,.75)" : cream(), 0.0009 + next() * 0.0008);
+    }
+    trace(ctx, [...top, ...lower.slice().reverse()]);
+    ctx.fillStyle = behind;
+    ctx.fill();
+    sunk([...top, ...lower.slice().reverse()]);
+    fray(top, 0.01);
+    fray(top, -0.0035);
+    fray(floor, -0.0075);
+  }
+}
+
+// ---------------------------------------------------------------- cargos
+
+/** A canvas in metres on one raised pocket patch, always with the front of the pocket on the left. */
+function eachPatch(ctx, job, scale, visit) {
+  for (const { name, side, size } of job.patches ?? []) {
+    if (name === "tab" && side === "R") continue;
+    onPiece(ctx, job, scale, name, () => {
+      if (side === "R") {
+        ctx.translate(size[0], 0);
+        ctx.scale(-1, 1);
+      }
+      visit(name.replace(/[LR]$/, ""), size, side === "L" ? 1 : -1);
+    });
+  }
+}
+
+const WALL = 0.014;
+const box = ([w, h], by) => [[by, by], [w - by, by], [w - by, h - by], [by, h - by], [by, by]];
+/** The free edge of the zip pocket's flap, as seen on the pocket underneath: lowest at the front. */
+const UNDER_FLAP = [[0, 0.73], [0.35, 0.78], [0.55, 0.83], [1, 0.84]];
+
+/** A crease with soft sides, built from stacked strokes. */
+const soft = (ctx, points, rgb, alpha, width) => {
+  for (const by of [1.9, 1.4, 1, 0.6]) line(ctx, points, `rgba(${rgb},${alpha * 0.3})`, width * by);
+};
+
+/** Puckers where the flap is gathered into its front corner. `draw` gets a path and its strength. */
+function gathers([w, h], side, draw) {
+  const next = random(side === 1 ? 17 : 29);
+  for (let i = 0; i < 6; i++) {
+    const [x, y] = [WALL + 0.004 + next() * 0.012, WALL + 0.008 + (i / 6) * (h - WALL * 2)];
+    const long = 0.03 + next() * 0.06;
+    draw(bend([x, y], [x + long * 0.5, y + 0.006 + next() * 0.01], [x + long, y + (next() - 0.3) * 0.034], 10), 0.5 + next() * 0.5);
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = w * (0.45 + next() * 0.45);
+    draw(bend([x, h - WALL * 1.6], [x + 0.008 - next() * 0.016, h * 0.6], [x + (next() - 0.5) * 0.04, h * 0.35], 10), 0.3 + next() * 0.3);
+  }
+}
+
+/** Elastic squeezes the band into upright pleats, which open out below it. */
+function elastic(front, visit) {
+  const next = random(front ? 41 : 43);
+  for (let x = front ? 0.118 : 0.012; x < 0.24; x += 0.0062 + next() * 0.0045) {
+    if (!front && x < 0.018) continue;
+    visit(x, (next() - 0.5) * 0.003, 0.012 + next() * 0.036, 0.6 + next() * 0.4);
+  }
+}
+
+function cargoRelief(ctx, job, scale) {
+  jeansRelief(ctx, job, scale);
+  const cut = jeansCut(job);
+  const { puffed } = DENIM[job.slug];
+  eachJeanPiece(job, (name, edges, side, front) =>
+    onPiece(ctx, job, scale, name, () => {
+      ctx.scale(side, 1);
+      for (const seam of front ? [cut.kneeFront, cut.seam, cut.sideSeam] : [cut.kneeBack]) {
+        if (!seam) continue;
+        line(ctx, inset(seam, 0.005), "#a4a4a4", 0.01);
+        line(ctx, seam, "#3a3a3a", 0.0022);
+      }
+      if (front && cut.dart) soft(ctx, cut.dart, "40,40,40", 0.8, 0.004);
+      if (puffed) {
+        elastic(front, (x, lean, tail, deep) => {
+          line(ctx, [[x, 1.006], [x + lean, 1.044]], `rgba(20,20,20,${0.75 * deep})`, 0.0026);
+          line(ctx, [[x + 0.0034, 1.006], [x + 0.0034 + lean, 1.044]], `rgba(245,245,245,${0.7 * deep})`, 0.0032);
+          soft(ctx, bend([x, 1.004], [x - lean * 2, 1.004 - tail / 2], [x + lean * 3, 1.004 - tail], 6), "40,40,40", 0.14 * deep, 0.006);
+        });
+      }
+      if (job.rips) {
+        for (const rip of job.rips[name] ?? []) darn(ctx, rip, true);
+        rawEdge(ctx, front ? cut.pocket : [cut.back[0], cut.back.at(-1)], 311, true);
+      }
+    }),
+  );
+  eachPatch(ctx, job, scale, (kind, size, side) => {
+    const [w, h] = size;
+    if (kind === "tab") {
+      line(ctx, [[w / 2, 0], [w / 2, h]], "#b8b8b8", w * 0.5);
+      line(ctx, [[0, h * 0.16], [w, h * 0.16]], "#4a4a4a", 0.0016);
+      return;
+    }
+    line(ctx, box(size, WALL + 0.004), "#a6a6a6", 0.008);
+    line(ctx, box(size, WALL - 0.001), "#3e3e3e", 0.002);
+    if (kind === "flap" && puffed) {
+      gathers(size, side, (path, deep) => {
+        soft(ctx, path, "20,20,20", 0.6 * deep, 0.0062);
+        soft(ctx, path.map(([x, y]) => [x, y + 0.0066]), "240,240,240", 0.5 * deep, 0.0066);
+      });
+    }
+    if (kind === "pouch" && !puffed) {
+      for (const x of PLEATS) {
+        line(ctx, [[x + 0.005, WALL], [x + 0.005, h]], "#a8a8a8", 0.008);
+        line(ctx, [[x, WALL], [x, h]], "#202020", 0.0026);
+      }
+    }
+    for (const rip of job.rips ? (job.rips[`${kind}${side === 1 ? "L" : "R"}`] ?? []) : []) darn(ctx, rip, true);
+  });
+}
+
+function cargoFade(ctx, job, scale) {
+  if (DENIM[job.slug].canvas) return;
+  const next = random(83);
+  const { glow, worn, streak } = fadeBrushes(ctx, next);
+  const cut = jeansCut(job);
+  const { loops, puffed, calm = 1 } = DENIM[job.slug];
+  eachJeanPiece(job, (name, edges, side, front) =>
+    onPiece(ctx, job, scale, name, () => {
+      ctx.save();
+      ctx.scale(side, 1);
+      glow(0.12, front ? 0.7 : 0.72, 0.12, 0.2, 0, 0.09);
+      // Washed creases rub pale along their tops.
+      for (let i = 0; i < 9; i++) {
+        const y = 0.12 + next() * 0.7;
+        streak([next() * 0.06, y], [0.12, y - 0.012 + next() * 0.024], [0.2 + next() * 0.06, y + (next() - 0.5) * 0.04], 0.1, 0.004, 0.003);
+      }
+      if (puffed) elastic(front, (x, lean, tail, deep) => line(ctx, [[x + 0.0036, 1.006], [x + 0.0036 + lean, 1.044]], `rgba(255,255,255,${0.2 * deep})`, 0.0022));
+      ctx.restore();
+      ctx.globalAlpha = calm;
+      rubEdges(ctx, cut, worn, next, edges, side, front, [loops[0]]);
+      for (const seam of front ? [cut.kneeFront, cut.seam, cut.sideSeam] : [cut.kneeBack]) {
+        if (!seam) continue;
+        worn(seam, 0.36, 0.0022);
+        worn(inset(seam, 0.0105), 0.26, 0.002);
+      }
+    }),
+  );
+  eachPatch(ctx, job, scale, (kind, size, side) => {
+    const [w, h] = size;
+    if (kind === "tab") return line(ctx, [[w / 2, 0], [w / 2, h]], "rgba(255,255,255,.16)", w);
+    line(ctx, [[w / 2, 0], [w / 2, h]], "rgba(255,255,255,.1)", w);
+    worn(box(size, WALL), 0.42 * calm, 0.0026);
+    worn(box(size, WALL + 0.0085), 0.2 * calm, 0.002);
+    if (kind === "flap" && puffed) gathers(size, side, (path, deep) => soft(ctx, path.map(([x, y]) => [x, y + 0.0062]), "255,255,255", 0.16 * deep, 0.0056));
+    if (kind === "pouch" && puffed) {
+      // A long slack crease across the pocket, lit along its top.
+      soft(ctx, bend([w * 0.3, h * 0.14], [w * 0.55, h * 0.3], [w * 0.7, h * 0.52]), "255,255,255", 0.12, 0.016);
+      glow(w * 0.5, h * 0.36, w * 0.36, h * 0.26, 0, 0.14);
+    }
+  });
+}
+
+function cargoThread(ctx, job, scale) {
+  jeansThread(ctx, job, scale);
+  const cut = jeansCut(job);
+  const { yarn, pinch: dye, puffed } = DENIM[job.slug];
+  const dark = (points, alpha, width) => line(ctx, points, `rgba(${dye},${alpha})`, width);
+  eachJeanPiece(job, (name, edges, side, front) =>
+    onPiece(ctx, job, scale, name, () => {
+      ctx.scale(side, 1);
+      // The raised pocket throws a soft shadow on the leg around it.
+      const outline = front ? cut.pouchFront : cut.pouchBack;
+      for (const [width, alpha] of puffed ? [[0.032, 0.08], [0.02, 0.12], [0.01, 0.2]] : [[0.022, 0.14], [0.013, 0.2], [0.007, 0.4]]) dark(outline, alpha, width);
+      for (const seam of front ? [cut.kneeFront, cut.seam, cut.sideSeam] : [cut.kneeBack]) {
+        if (!seam) continue;
+        dark(seam, 0.4, 0.0026);
+        for (const by of [0.0035, 0.0095]) stitch(ctx, inset(seam, by), yarn);
+      }
+      if (front && cut.dart) {
+        soft(ctx, cut.dart, dye, 0.22, 0.0055);
+        stitch(ctx, inset(cut.dart, 0.003), yarn);
+      }
+      if (puffed) {
+        elastic(front, (x, lean, tail, deep) => {
+          dark([[x, 1.005], [x + lean, 1.045]], 0.6 * deep, 0.0022);
+          soft(ctx, bend([x, 1.004], [x - lean * 2, 1.004 - tail / 2], [x + lean * 3, 1.004 - tail], 6), dye, 0.06 * deep, 0.006);
+        });
+      }
+      if (job.rips) {
+        for (const rip of job.rips[name] ?? []) darn(ctx, rip);
+        rawEdge(ctx, front ? cut.pocket : [cut.back[0], cut.back.at(-1)], 311);
+      }
+    }),
+  );
+  eachPatch(ctx, job, scale, (kind, size, side) => {
+    const [w, h] = size;
+    if (kind === "tab") {
+      for (const x of [w * 0.28, w * 0.72]) stitch(ctx, [[x, 0], [x, h]], "rgba(128,128,128,.8)", 0.0011);
+      stitch(ctx, [[0, h * 0.13], [w, h * 0.13]], "rgba(150,150,148,.85)", 0.0014);
+      dark([[0, h], [w, h]], 0.6, 0.02);
+      return;
+    }
+    // Side walls turn away from the light.
+    for (const [width, alpha] of puffed ? [[WALL * 2, 0.1], [WALL, 0.12]] : [[WALL * 2, 0.24], [WALL, 0.26]]) dark(box(size, 0), alpha, width);
+    for (const by of [WALL + 0.0032, WALL + 0.0088]) stitch(ctx, box(size, by), yarn);
+    if (kind === "flap" && puffed) gathers(size, side, (path, deep) => soft(ctx, path, dye, 0.15 * deep, 0.0062));
+    if (kind === "pouch") {
+      const edge = (puffed ? UNDER_FLAP : [[0, 0.7], [1, 0.7]]).map(([t, q]) => [WALL + t * (w - WALL * 2), WALL + q * (h - WALL * 2)]);
+      for (const [width, alpha] of puffed ? [[0.06, 0.2], [0.036, 0.28], [0.018, 0.42]] : [[0.05, 0.14], [0.03, 0.2], [0.016, 0.34]]) dark(edge, alpha, width);
+      if (!puffed) {
+        for (const x of PLEATS) {
+          dark([[x, WALL], [x, h]], 0.7, 0.0028);
+          stitch(ctx, [[x + 0.004, WALL], [x + 0.004, h]], yarn);
+        }
+      }
+    }
+    for (const rip of job.rips ? (job.rips[`${kind}${side === 1 ? "L" : "R"}`] ?? []) : []) darn(ctx, rip);
+  });
+}
+
+/** Folds in the camo pair's flat pockets, in metres from the front edge of the patch. */
+const PLEATS = [0.074, 0.2];
+
+/** A worn-through spot: grey weft threads left lying across it, with frayed ends. `bumps` paints their height. */
+function darn(ctx, { line: path, width, bare }, bumps = false) {
+  const next = random(Math.round((path[0][0] * 7 + path[0][1] * 13) * 1000));
+  const points = path.length > 2 ? path.slice(1, -1).reduce((out, via, i) => [...out, ...bend(i ? out.at(-1) : path[0], via, i === path.length - 3 ? path.at(-1) : [(via[0] + path[i + 2][0]) / 2, (via[1] + path[i + 2][1]) / 2], 14)], []) : bend(path[0], [(path[0][0] + path[1][0]) / 2 + 0.001, (path[0][1] + path[1][1]) / 2], path[1], 14);
+  // Cloth tears unevenly: wide in places, nearly closed in others, and it narrows to a point at each end.
+  const torn = (colour, grow, seed) => {
+    ctx.fillStyle = colour;
+    points.forEach(([x, y], i) => {
+      const s = i / (points.length - 1);
+      for (let k = 0; k < 5; k++) {
+        const size = width * 0.5 * grow * Math.min(1, 0.3 + 5 * Math.min(s, 1 - s)) * (0.3 + 0.95 * noise(x * 420 + seed + k * 3.1, y * 420 + k));
+        ctx.beginPath();
+        ctx.ellipse(x + (next() - 0.5) * width * 0.45, y + (next() - 0.5) * width * 0.45, size, size * 0.7, next() * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  };
+  if (bumps) {
+    // A raised lip of torn cloth around a hole that drops well below it.
+    torn("#b0b0b0", 1.45, 9);
+    torn("#060606", 1, 2);
+  } else {
+    torn("rgb(88,85,78)", 1.35, 9);
+    torn("rgb(13,13,13)", 1, 2);
+  }
+  // Work in from the ragged outline: a felt of short grey weft threads, all lying across the leg.
+  const total = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0);
+  const thread = (x, y, long, thick, lift) => {
+    const pale = (bare ? 112 : 84) + lift * (bare ? 92 : 78);
+    const colour = bumps ? (lift > 0.4 ? "#c6c6c6" : "#6c6c6c") : `rgba(${pale},${pale - 2},${pale - 8},${0.35 + lift * 0.45})`;
+    const rise = (next() - 0.5) * (bare || width > 0.018 ? 0.0018 : long * 1.3);
+    line(ctx, bend([x - long / 2, y - rise / 2], [x, y - 0.0006 - next() * 0.0018], [x + long / 2, y + rise / 2], 5), colour, thick);
+  };
+  const count = Math.round((total + width) * width * (bare ? 2.3e5 : width < 0.009 ? 6e5 : 3e5));
+  for (let i = 0; i < count; i++) {
+    const s = next();
+    const at = Math.min(points.length - 1, Math.floor(s * points.length));
+    const taper = bare ? 0.75 + 0.6 * noise(s * 9, 4) : Math.min(1, 0.45 + 4 * Math.min(s, 1 - s));
+    const spread = width * 0.5 * taper * (0.75 + 0.5 * noise(points[at][0] * 300, points[at][1] * 300));
+    const turn = next() * Math.PI * 2;
+    const far = Math.sqrt(next()) * spread;
+    thread(points[at][0] + Math.cos(turn) * far, points[at][1] + Math.sin(turn) * far, 0.0035 + next() * width * 0.45, 0.0006 + next() * 0.0006, next());
+  }
+  // The top edge overhangs, so the hole is darkest just under it.
+  if (!bumps) line(ctx, points.map(([x, y]) => [x + width * 0.12, y + width * 0.4]), "rgba(4,4,4,.6)", width * 0.2);
+  // Loose ends hang past the edge.
+  for (let i = 0; i < 4 + total * 220; i++) {
+    const [x, y] = points[Math.floor(next() * points.length)];
+    const from = [x + (next() - 0.5) * width, y - next() * width * 0.4];
+    line(ctx, bend(from, [from[0] + (next() - 0.5) * 0.008, from[1] - 0.003], [from[0] + (next() - 0.5) * 0.012, from[1] - 0.004 - next() * 0.007], 5), bumps ? "#d0d0d0" : `rgba(140,137,129,${0.3 + next() * 0.4})`, 0.0007);
+  }
+}
+
+/** A raw edge: a line of short pale fibres standing out of the cut. */
+function rawEdge(ctx, points, seed, bumps = false) {
+  const next = random(seed);
+  for (let i = 1; i < points.length; i++) {
+    const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
+    const size = Math.hypot(bx - ax, by - ay);
+    for (let s = 0; s < size; s += 0.0009) {
+      const [x, y] = [mix(ax, bx, s / size), mix(ay, by, s / size)];
+      const long = 0.0016 + next() * 0.0036 * (0.4 + noise(x * 120, y * 120) * 1.4);
+      const turn = Math.atan2(bx - ax, -(by - ay)) + (next() - 0.5) * 1.5;
+      line(ctx, [[x, y], [x + Math.cos(turn) * long, y + Math.sin(turn) * long]], bumps ? "#c8c8c8" : `rgba(${118 + next() * 50},${114 + next() * 48},${103 + next() * 44},${0.4 + next() * 0.4})`, 0.0008);
+    }
+  }
+}
+
+/** Dark woodland camouflage in our own drawing: wavy flat shapes, wider than tall, in four washed colours. */
+function camoPrint(x, y) {
+  const jag = 0.0045 * (noise(x * 150, y * 210) - 0.5);
+  const [wx, wy] = [x + 0.028 * (noise(x * 24, y * 34) - 0.5) + jag, y + 0.022 * (noise(x * 22 + 40, y * 30) - 0.5) - jag];
+  const field = (sx, sy, ox) => noise(wx * sx + ox, wy * sy + ox * 1.7) * 0.72 + noise(wx * sx * 2.3 + ox, wy * sy * 2.3) * 0.28;
+  let rgb = [50, 43, 40];
+  if (field(21, 43, 3) > 0.51) rgb = [59, 57, 52];
+  if (field(20, 41, 21) > 0.61) rgb = [77, 74, 67];
+  if (field(21, 46, 47) > 0.54) rgb = [29, 28, 28];
+  return rgb;
+}
+
 /** Nickel rivets and the button: a pale dome, a dark ring round the foot, and a dimple in the middle. */
 function paintStuds(ctx, job, scale) {
-  for (const { piece, at, radius } of job.studs) {
+  for (const { piece, at, radius, plain } of job.studs) {
     onPiece(ctx, job, scale, piece, () => {
       ctx.translate(at[0], at[1]);
       const disc = (r, colour) => {
@@ -357,7 +835,8 @@ function paintStuds(ctx, job, scale) {
       disc(radius * 1.25, "rgba(16,18,26,.75)");
       disc(radius * 1.02, "#b9bcc0");
       disc(radius * 0.76, "#d4d6d8");
-      if (radius > 0.007) {
+      if (plain) disc(radius * 0.4, "#e4e5e6");
+      else if (radius > 0.007) {
         disc(radius * 0.5, "#8d9095");
         disc(radius * 0.3, "#1c1e24");
       } else {
@@ -369,8 +848,12 @@ function paintStuds(ctx, job, scale) {
 
 /** Each pair of denim trousers: its painters, its dark, middle and pale dye, how streaky the yarn is, and how speckled. */
 const DENIM = {
-  "faded-baggy-jeans": { relief: jeansRelief, fade: jeansFade, thread: jeansThread, tones: [[48, 49, 54], [112, 107, 102], [208, 203, 196]], streak: 1, speck: 1, yarn: "rgba(186,172,150,.92)", chevrons: true },
-  "vintage-wash-baggy-jeans": { relief: jeansRelief, fade: vintageFade, thread: jeansThread, tones: [[60, 64, 68], [112, 111, 104], [184, 173, 148]], streak: 0.6, speck: 2.4, yarn: "rgba(150,140,115,.72)" },
+  "faded-baggy-jeans": { relief: jeansRelief, fade: jeansFade, thread: jeansThread, tones: [[32, 32, 34], [80, 74, 71], [141, 133, 126]], base: 0.0, grit: 0.2, warp: 0.34, pinch: "14,14,17", loops: [0.085, 0.17], yarn: "rgba(112,101,88,.8)", chevrons: true },
+  "vintage-wash-baggy-jeans": { relief: jeansRelief, fade: vintageFade, thread: jeansThread, tones: [[60, 64, 68], [112, 111, 104], [184, 173, 148]], base: 0.09, grit: 0.22, warp: 0.28, pinch: "30,34,40", loops: [0.078, 0.15], yarn: "rgba(158,148,122,.85)" },
+  "ripped-double-knee-jeans": { relief: jeansRelief, fade: kneeFade, thread: jeansThread, tones: [[88, 108, 124], [150, 164, 172], [209, 210, 207]], base: 0.17, grit: 0.36, warp: 0.3, pinch: "46,62,82", loops: [0.082, 0.16], yarn: "rgba(214,207,188,.9)" },
+  // Painted lighter than it looks: under the fit room's lights this shows as #363638.
+  "zip-pocket-baggy-cargos": { relief: cargoRelief, fade: cargoFade, thread: cargoThread, tones: [[44, 44, 43], [75, 75, 73], [136, 136, 132]], base: 0.4, grit: 0.13, warp: 0.1, pinch: "14,14,14", loops: [0.098, undefined, 0.021, 0.982], yarn: "rgba(104,104,104,.8)", puffed: true, canvas: [77, 78, 77], seams: 1 },
+  "ripped-camo-cargos": { relief: cargoRelief, fade: cargoFade, thread: cargoThread, print: camoPrint, tones: [[44, 44, 43], [75, 75, 73], [136, 136, 132]], base: 0.36, grit: 0.16, warp: 0.12, pinch: "10,10,10", loops: [0.062, 0.17], yarn: "rgba(84,74,64,.85)", calm: 0.8, seams: 1.6, twill: 0.0027 },
 };
 
 // ---------------------------------------------------------------- long sleeve
@@ -545,7 +1028,7 @@ function shirtThread(ctx, job, scale) {
 
 const FLEECE = {
   "faded-zip-hoodie": { dark: [84, 68, 114], mid: [113, 91, 139], pale: [186, 141, 167], zip: [40, 33, 46], thread: "rgba(176,146,180,.62)", shadow: "38,26,56", nick: "52,36,78", metal: ["#958a76", "#3c362d", "#665d4e"], edge: 0.0225, drift: 0.5, mottle: 0.56, rub: 1 },
-  "ripped-faded-zip-hoodie": { dark: [82, 67, 63], mid: [111, 95, 91], pale: [212, 203, 202], zip: [44, 36, 34], thread: "rgba(164,146,140,.75)", shadow: "46,34,31", nick: "62,46,40", metal: ["#c4c1bb", "#4a4744", "#8d8a85"], edge: 0.029, drift: 0.16, mottle: 0.16, rub: 0.45 },
+  "ripped-faded-zip-hoodie": { dark: [82, 67, 63], mid: [108, 91, 85], pale: [212, 203, 202], brushed: true, zip: [44, 36, 34], thread: "rgba(84,68,62,.8)", shadow: "46,34,31", nick: "62,46,40", metal: ["#c4c1bb", "#4a4744", "#8d8a85"], edge: 0.029, drift: 0.16, mottle: 0.16, rub: 0.45 },
 };
 
 /** Sun-bleached patches of the ripped hoodie, read off the front and back photos. */
@@ -592,6 +1075,15 @@ function hoodieRelief(ctx, job, scale) {
         line(ctx, name === "back" || name.startsWith("sleeve") ? inset(points, 0.005) : inset(points, side * 0.005), "#969696", 0.007);
       }
       if (edges.hem) line(ctx, inset(edges.hem, (name === "frontR" ? -1 : 1) * 0.005), "#9c9c9c", 0.009);
+      // Each small hole sinks in, with its cut edge curling up around it.
+      for (const [x, y, length, width, tilt] of marks.slit ? ripsOn(name) : []) {
+        for (const [grow, tone] of [[1.45, "#a8a8a8"], [1, "#202020"]]) {
+          ctx.fillStyle = tone;
+          ctx.beginPath();
+          ctx.ellipse(x, y, length * 0.56 * grow, width * 0.4 * grow, tilt, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.scale(side, 1);
       if (name.startsWith("hood")) {
         const edge = FLEECE[job.slug].edge;
@@ -750,6 +1242,13 @@ function hoodieThread(ctx, job, scale) {
   }
 }
 
+/** Worn, the shoulders drop and the arm folds over the outer spots, so they move in a little to stay in view. */
+const ripsOn = (name) =>
+  (RIPS[name] ?? []).map(([x, y, ...size]) => {
+    const upper = y > 1;
+    return [x + (upper ? (x < 0 ? 0.024 : -0.03) : 0), y + (upper && x > 0 ? 0.034 : 0), ...size];
+  });
+
 /** Holes, frayed raw seams and the small worn-through tacks along the thick edges. */
 function rips(ctx, job, scale) {
   const next = random(311);
@@ -808,11 +1307,7 @@ function rips(ctx, job, scale) {
   };
   for (const { name } of job.edges) {
     onPiece(ctx, job, scale, name, () => {
-      for (const [x, y, ...size] of RIPS[name] ?? []) {
-        // Worn, the shoulders drop and the arm folds over the outer spots, so they move in a little to stay in view.
-        const upper = y > 1;
-        hole(x + (upper ? (x < 0 ? 0.024 : -0.03) : 0), y + (upper && x > 0 ? 0.034 : 0), ...size);
-      }
+      for (const spot of ripsOn(name)) hole(...spot);
       ctx.scale(name.endsWith("R") ? -1 : 1, 1);
       if (name.startsWith("front")) {
         const left = name === "frontL";
@@ -906,6 +1401,46 @@ export default async function paint() {
   const silver = plain ? undefined : printLayer(job, scale, W, H, "silver");
   const flame = plain ? undefined : printLayer(job, scale, W, H, "flame");
 
+  /** Heavy matte canvas, dyed as a finished garment: one even colour, a tight plain weave, and dark folds instead of pale edges. */
+  const duck = (i, o, mx, my, { seam, crease, open, dip }) => {
+    const weave = Math.sin((mx / 0.0027) * Math.PI * 2) * Math.sin((my / 0.0027) * Math.PI * 2);
+    const yarn = noise(mx * 90, my * 720) + noise(mx * 720 + 9, my * 90) - 1;
+    const grain = weave * 0.35 + yarn * 0.5 + (next() - 0.5) * 0.7;
+    const dyed = 1 + (cloudy(mx * 9, my * 7) - 0.47) * 0.12 + grain * 0.14;
+    const shade = mix(0.42, 1, open) * (1 - 0.5 * ease(0.04, 0.75, dip)) * mix(0.9, 1, clamp(crease / 0.0016));
+    for (let k = 0; k < 3; k++) image.data[o + k] = jeans.canvas[k] * dyed * shade;
+    height[i] = seam * jeans.seams + crease * 0.6 + weave * 0.0001 + yarn * 0.00022;
+    rough[i] = 0.92;
+  };
+
+  /** Hard-washed rigid denim: diagonal twill, thick and thin yarns both ways, and fades that break up into speckle. */
+  const stonewash = (i, o, mx, my, { seam, crease, ridge, shade, dip }) => {
+    const rib = Math.sin(((mx + my * 0.62) / (jeans.twill ?? 0.0037)) * Math.PI * 2 + noise(mx * 260, my * 260) * (jeans.twill ? 1.1 : 2.2));
+    const warp = noise(mx * 620, my * 34) - 0.5;
+    const weft = noise(mx * 40 + 17, my * 560) - 0.5;
+    const pebble = noise(mx * 330 + 5, my * 300) - 0.5;
+    const speck = noise(mx * 640, my * 640 + 40) - 0.5;
+    const blotch = cloudy(mx * 46 + 11, my * 30) - 0.47;
+    const wash = cloudy(mx * 13, my * 8) - 0.42;
+    const grain = warp * jeans.warp + weft * 0.13 + pebble * 0.34 + speck * 0.36 + rib * 0.12 + (next() - 0.5) * 0.2;
+
+    // The stones take the dye off the high yarns first, so a fade starts as pale flecks, never as a smooth gradient.
+    const fade = fades[o + 3] / 255;
+    const gone = clamp(fade * (0.9 + blotch * 0.5) + grain * 2 * jeans.grit * Math.sqrt(fade * (1.15 - fade)));
+    let pale = gone + wash * 0.2 + blotch * 0.14 + jeans.base + (crease / 0.0033 - 0.4) * 0.06;
+    pale += Math.max(0, ridge) * (0.36 + grain * 0.5) - dip * 0.14;
+    pale = clamp(pale + grain * (jeans.grit + 0.12 * fade));
+    const [dark, mid, light] = jeans.tones;
+    const ink = jeans.print?.(mx, my);
+    for (let k = 0; k < 3; k++) {
+      // A print keeps its colours and only fades towards pale cotton where it is rubbed.
+      if (ink) image.data[o + k] = mix(ink[k] * (0.86 + pale * 0.7), 150, Math.max(0, pale - 0.6) * 0.8) * shade;
+      else image.data[o + k] = (pale < 0.5 ? mix(dark[k], mid[k], pale * 2) : mix(mid[k], light[k], pale * 2 - 1)) * shade;
+    }
+    height[i] = seam * (jeans.seams ?? 1.9) + crease * 0.75 + rib * (jeans.twill ? 0.00026 : 0.00019) + (warp * 0.5 + weft * 0.35 + pebble * 0.6) * 0.0005 + (next() - 0.5) * 0.0001;
+    rough[i] = Math.min(0.96, Math.max(0.9, 0.945 - 0.025 * pale - grain * 0.05));
+  };
+
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = x + y * W;
@@ -913,51 +1448,56 @@ export default async function paint() {
       const [mx, my] = [x / scale, y / scale];
       const open = ease(0.15, 0.85, worn[o] / 255);
       const ridge = (worn[o + 1] / 255 - 0.5) * 2;
-      const shade = mix(0.55, 1, open);
+      // Folds too narrow for the openness rays still need their shadow.
+      const dip = clamp((0.5 - worn[o + 2] / 255) * 2);
+      const shade = mix(0.55, 1, open) * (1 - 0.42 * ease(0.04, 0.75, dip));
       // Seams pucker: the relief swells and dips along its length.
       const seam = ((seams[o] - 128) / 127) * 0.0016 * (0.6 + 0.8 * noise(mx * 150, my * 150));
       if (jeans) {
         const crease = creases(mx, my, 13, 9);
-        // Heavy 3x1 twill: raised diagonal ribs, broken up by uneven yarns.
-        const slub = noise(mx * 900, my * 22);
-        const rib = Math.sin(((mx + my * 0.62) / 0.0031) * Math.PI * 2 + noise(mx * 300, my * 300) * 1.3);
-        height[i] = seam + crease * 0.4 + rib * 0.00013 * (0.6 + 0.8 * slub) + (next() - 0.5) * 0.0001;
-
-        const wash = cloudy(mx * 13, my * 8);
-        const blotch = cloudy(mx * 46 + 11, my * 30);
-        let pale = (fades[o + 3] / 255) * (1 + (0.8 * blotch - 0.4) * jeans.streak);
-        // Fold ridges rub pale while the valleys keep their dye.
-        pale += Math.max(0, ridge) * 0.34 + (crease / 0.0033 - 0.4) * 0.05 + (wash - 0.42) * 0.22 + 0.06;
-        pale += (rib * 0.045 + (slub - 0.5) * 0.17 * jeans.streak + (next() - 0.5) * 0.12 * jeans.speck) * (0.45 + pale);
-        pale = clamp(pale);
-        const [dark, mid, light] = jeans.tones;
-        for (let k = 0; k < 3; k++) {
-          image.data[o + k] = (pale < 0.5 ? mix(dark[k], mid[k], pale * 2) : mix(mid[k], light[k], pale * 2 - 1)) * shade;
-        }
-        rough[i] = 0.93 - 0.06 * pale;
+        if (jeans.canvas) duck(i, o, mx, my, { seam, crease, open, dip });
+        else stonewash(i, o, mx, my, { seam, crease, ridge, shade, dip });
       } else if (fleece) {
         const crease = creases(mx, my, 10, 10);
-        // The smooth face of a heavy sweatshirt knit: tiny upright loops.
-        const knit = Math.sin((mx / 0.0021) * Math.PI * 2) * Math.sin((my / 0.0026) * Math.PI * 2 + Math.sin((mx / 0.0021) * Math.PI) * 1.2);
-        const grain = noise(mx * 900, my * 700) - 0.5;
+        // The face of a heavy sweatshirt knit: tiny upright loops, washed until they pill and go patchy.
+        const knit = Math.sin((mx / 0.0024) * Math.PI * 2 + noise(mx * 180, my * 180) * 1.6) * Math.sin((my / 0.003) * Math.PI * 2 + Math.sin((mx / 0.0024) * Math.PI) * 1.2);
+        const loop = noise(mx * 620, my * 420) - 0.5;
+        const pill = noise(mx * 300 + 9, my * 300) - 0.5;
+        const grain = loop * 0.5 + pill * 0.45 + knit * 0.1 + (next() - 0.5) * 0.34;
         const cloud = cloudy(mx * 6 + 4, my * 6);
         const mottle = cloudy(mx * 38, my * 38);
-        // Below zero is unfaded dye, above it the pink underneath shows.
-        let sun = (fades[o + 3] / 255) * (1 - fleece.mottle / 2 + fleece.mottle * mottle) + (cloud - 0.6) * fleece.drift + (mottle - 0.45) * 0.14;
-        sun += Math.max(0, ridge) * 0.3 + (crease / 0.0033 - 0.4) * 0.08 - (1 - open) * 0.25;
+        // Below zero is unfaded dye, above it the pink underneath shows. The fade breaks up on the high loops.
+        const bleached = fades[o + 3] / 255;
+        let sun = bleached * (1 - fleece.mottle / 2 + fleece.mottle * mottle) + grain * 0.3 * Math.sqrt(bleached * (1.15 - bleached));
+        sun += (cloud - 0.6) * fleece.drift + (mottle - 0.45) * 0.17 + grain * 0.06;
+        sun += Math.max(0, ridge) * (0.32 + grain * 0.3) + (crease / 0.0033 - 0.4) * 0.09 - (1 - open) * 0.25 - dip * 0.22;
         const lit = clamp(Math.abs(sun)) ** 0.9;
-        const bit = grain * 7 + knit * 2.5 + (next() - 0.5) * 7;
-        for (let k = 0; k < 3; k++) image.data[o + k] = (mix(fleece.mid[k], sun > 0 ? fleece.pale[k] : fleece.dark[k], lit) + bit) * shade;
-        height[i] = seam + crease * 1.05 + knit * 0.00005 + grain * 0.0001;
-        rough[i] = 0.94;
+        if (fleece.brushed) {
+          // Brushed cotton fleece: one rich colour, a very fine nap lying in soft directions, and dark folds.
+          const nap = noise(mx * 520 + noise(mx * 60, my * 60) * 9, my * 300) - 0.5;
+          const fluff = nap * 0.55 + loop * 0.3 + (next() - 0.5) * 0.4;
+          const dyed = 1 + (cloud - 0.47) * 0.1 + (mottle - 0.47) * 0.09 + fluff * 0.24;
+          const deep = mix(0.45, 1, open) * (1 - 0.5 * ease(0.04, 0.75, dip)) * mix(0.9, 1, clamp(crease / 0.0016));
+          for (let k = 0; k < 3; k++) image.data[o + k] = fleece.mid[k] * dyed * deep;
+          height[i] = seam * 1.3 + crease * 0.9 + nap * 0.0003 + loop * 0.00016;
+          rough[i] = 0.95;
+          image.data[o + 3] = 255;
+          continue;
+        }
+        for (let k = 0; k < 3; k++) image.data[o + k] = (mix(fleece.mid[k], sun > 0 ? fleece.pale[k] : fleece.dark[k], lit) + grain * 11) * shade;
+        height[i] = seam * 1.6 + crease * 1.1 + knit * 0.0001 + (loop * 0.5 + pill) * 0.00019;
+        rough[i] = Math.min(0.96, Math.max(0.9, 0.94 - grain * 0.03));
       } else {
         const crease = creases(mx, my, 11, 11);
-        const grain = noise(mx * 1100, my * 700) - 0.5;
+        // Fine jersey: upright rows of stitches, uneven yarn and a little fluff from washing.
+        const rows = Math.sin((mx / 0.0026) * Math.PI * 2 + noise(mx * 200, my * 200) * 1.8);
+        const fluff = noise(mx * 340 + 3, my * 300) - 0.5;
+        const grain = (noise(mx * 700, my * 420) - 0.5) * 0.9 + fluff * 0.7 + rows * 0.12;
         const heather = next() - 0.5;
         const wash = cloudy(mx * 9, my * 9);
         const mottle = cloudy(mx * 55, my * 55);
-        let cloth = 60 + (wash - 0.42) * 38 + (mottle - 0.45) * 16 + grain * 9 + heather * 9;
-        cloth += Math.max(0, ridge) * 26 + (crease / 0.0033 - 0.4) * 7;
+        let cloth = 60 + (wash - 0.42) * 38 + (mottle - 0.45) * 16 + grain * 9 + heather * 10;
+        cloth += Math.max(0, ridge) * (28 + grain * 20) + (crease / 0.0033 - 0.4) * 8 - dip * 9;
         // Edges and seams lose dye first.
         cloth += clamp((seams[o] - 136) / 40) * 11 * (0.4 + mottle);
         const rgb = [cloth, cloth, cloth * 1.05 + 1];
@@ -983,8 +1523,8 @@ export default async function paint() {
         image.data[o] = rgb[0] * shade;
         image.data[o + 1] = rgb[1] * shade;
         image.data[o + 2] = rgb[2] * shade;
-        height[i] = seam + crease * 0.95 + grain * 0.00009 * (1 - cover * 0.6) + cover * 0.00022;
-        rough[i] = mix(0.95, 0.85, cover);
+        height[i] = seam * 1.6 + crease * 1.05 + (grain * 0.00016 + rows * 0.00008) * (1 - cover * 0.5) + cover * 0.00026;
+        rough[i] = mix(0.95, 0.9, cover);
       }
       image.data[o + 3] = 255;
     }
@@ -1046,7 +1586,8 @@ export default async function paint() {
       normals.data[o + 1] = (-ny / size) * 127.5 + 127.5;
       normals.data[o + 2] = (nz / size) * 127.5 + 127.5;
       normals.data[o + 3] = 255;
-      surfaces.data[o] = ease(0.05, 0.85, worn[o] / 255) * 255;
+      const hollow = 1 - 0.55 * ease(0.04, 0.75, clamp((0.5 - worn[o + 2] / 255) * 2));
+      surfaces.data[o] = ease(0.05, 0.85, worn[o] / 255) * hollow * 255;
       const shine = metal ? metal[o + 3] / 255 : 0;
       surfaces.data[o + 1] = mix(rough[i], 0.34, shine) * 255;
       surfaces.data[o + 2] = shine * 255;
@@ -1058,5 +1599,5 @@ export default async function paint() {
   const [smallCanvas, small] = canvasOf(w, h);
   small.imageSmoothingQuality = "high";
   small.drawImage(surfaceCanvas, 0, 0, w, h);
-  return { colour: await base64(canvas, 0.8), normal: await base64(normalCanvas, 0.72), surface: await base64(smallCanvas, 0.8) };
+  return { colour: await base64(canvas, jeans?.print || jeans?.canvas || fleece?.brushed ? 0.9 : 0.8), normal: await base64(normalCanvas, jeans?.twill || jeans?.canvas || fleece?.brushed ? 0.82 : 0.72), surface: await base64(smallCanvas, 0.8) };
 }

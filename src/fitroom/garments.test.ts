@@ -116,6 +116,8 @@ async function wearing(...slugs: string[]) {
   return { figure, worn, posed, play };
 }
 
+const trousers = ["faded-baggy-jeans", "vintage-wash-baggy-jeans", "ripped-double-knee-jeans", "zip-pocket-baggy-cargos", "ripped-camo-cargos"];
+
 describe("attaching a garment", () => {
   it.each(TEST_GARMENTS)("$slug lines up with the avatar and follows it", async ({ modelUrl }) => {
     const figure = createStandIn();
@@ -167,6 +169,9 @@ describe("attaching a garment", () => {
   it.each([
     ["faded-baggy-jeans", 0.7],
     ["vintage-wash-baggy-jeans", 0.7],
+    ["ripped-double-knee-jeans", 0.7],
+    ["zip-pocket-baggy-cargos", 0.655],
+    ["ripped-camo-cargos", 0.667],
   ])("never lets one part of the %s follow both legs", async (slug, crotch) => {
     const mesh = (await readGlb(`/models/test/${slug}.glb`)).getObjectByProperty("type", "SkinnedMesh") as SkinnedMesh;
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, BufferAttribute>;
@@ -184,7 +189,7 @@ describe("attaching a garment", () => {
     expect(mixed).toBeLessThan(1e-3);
   });
 
-  it.each(["faded-baggy-jeans", "vintage-wash-baggy-jeans"])("keeps the %s inside the long sleeve through the whole idle", async (slug) => {
+  it.each(trousers)("keeps the %s inside the long sleeve through the whole idle", async (slug) => {
     const { worn, posed, play } = await wearing("tribal-long-sleeve", slug);
     const [top, trousers] = worn;
     const poking: string[] = [];
@@ -241,7 +246,7 @@ describe("attaching a garment", () => {
     expect(problems).toEqual([]);
   }, 30_000);
 
-  it.each(["faded-baggy-jeans", "vintage-wash-baggy-jeans"])("keeps the shoes from poking through the %s", async (slug) => {
+  it.each(trousers)("keeps the shoes from poking through the %s", async (slug) => {
     const { figure, worn, posed, play } = await wearing(slug);
     const cloth = worn[0]!;
     const feet = figure.meshes.filter((mesh) => mesh.userData.part === "feet");

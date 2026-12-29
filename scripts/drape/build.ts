@@ -7,7 +7,8 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Group, MeshStandardMateria
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { BONE_NAMES, createBones } from "../../src/fitroom/skeleton.ts";
 import { bakeMaps, buildModel, type Maps } from "./bake.ts";
-import { baggyJeans, longSleeve, vintageJeans, zipHoodie, type Design } from "./garments.ts";
+import { baggyJeans, camoCargos, doubleKneeJeans, longSleeve, vintageJeans, zipCargos, zipHoodie, type Design } from "./garments.ts";
+import { pressFolds } from "./folds.ts";
 import { refine, sew, type Cloth } from "./pattern.ts";
 import { createBody, settle } from "./simulate.ts";
 
@@ -39,7 +40,7 @@ async function paint(design: Design, maps: Maps): Promise<Record<string, Buffer>
     const page = await browser.newPage();
     page.on("pageerror", (error) => console.error(error));
     const { width, height, folds, wear } = maps;
-    const job = { slug: design.slug, sheet: design.sheet, edges: design.pieces.map(({ name, edges }) => ({ name, edges })), marks: design.marks, studs: design.studs, lining: design.lining, label: design.label, width, height };
+    const job = { slug: design.slug, sheet: design.sheet, edges: design.pieces.map(({ name, edges }) => ({ name, edges })), marks: design.marks, studs: design.studs, rips: design.rips, patches: design.patches?.map(({ name, side, size }) => ({ name, side, size })), lining: design.lining, label: design.label, width, height };
     const files: Record<string, [string, string | Buffer]> = {
       "/": ["text/html", "<!doctype html><title>paint</title>"],
       "/paint.js": ["text/javascript", await readFile("scripts/drape/paint.js")],
@@ -63,7 +64,7 @@ async function paint(design: Design, maps: Maps): Promise<Record<string, Buffer>
 }
 
 /** Adds the painted images to a GLB. GLTFExporter can only do this in a browser. */
-function addTextures(glb: Buffer, images: Record<string, Buffer>, metal: boolean): Buffer {
+function addTextures(glb: Buffer, images: Record<string, Buffer>, metal: boolean, finish: Design["finish"] = { sheen: [0.05, 0.05, 0.056], sheenRoughness: 0.65 }): Buffer {
   const jsonLength = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + jsonLength).toString());
   const parts = [glb.subarray(28 + jsonLength, 28 + jsonLength + json.buffers[0].byteLength)];
@@ -77,7 +78,7 @@ function addTextures(glb: Buffer, images: Record<string, Buffer>, metal: boolean
   json.images = [];
   json.textures = [];
   json.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }];
-  json.extensionsUsed = ["EXT_texture_webp", "KHR_materials_sheen"];
+  json.extensionsUsed = ["EXT_texture_webp", finish.sheen ? "KHR_materials_sheen" : "KHR_materials_specular"];
   json.extensionsRequired = ["EXT_texture_webp"];
   const add = (name: string) => {
     json.bufferViews.push({ buffer: 0, byteOffset: push(images[name]!), byteLength: images[name]!.length });
@@ -93,7 +94,7 @@ function addTextures(glb: Buffer, images: Record<string, Buffer>, metal: boolean
     normalTexture: add("normal"),
     occlusionTexture: surface,
     // Short fibres catching the light. This also makes three.js use its physical material.
-    extensions: { KHR_materials_sheen: { sheenColorFactor: [0.05, 0.05, 0.056], sheenRoughnessFactor: 0.65 } },
+    extensions: finish.sheen ? { KHR_materials_sheen: { sheenColorFactor: finish.sheen, sheenRoughnessFactor: finish.sheenRoughness } } : { KHR_materials_specular: { specularFactor: 0 } },
   };
   push(Buffer.alloc((4 - (size % 4)) % 4));
   json.buffers[0].byteLength = size;
@@ -127,7 +128,7 @@ await mkdir(OUT, { recursive: true });
 await mkdir(CACHE, { recursive: true });
 
 // From the skin out: each is draped over the ones before it.
-for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), vintageJeans()]) {
+for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), vintageJeans(), doubleKneeJeans(), zipCargos(), camoCargos()]) {
   const { slug } = design;
   if (only.length > 0 && !only.includes(slug)) continue;
   const under: { at: Vector3; out: Vector3 }[] = [];
@@ -147,8 +148,9 @@ for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), 
     }
   }
   const body = createBody(design.padding, under, design.clear);
-  const { low, positions } = redress ? await load(slug) : drapeDesign(design, body);
-  if (!redress) await writeFile(`${CACHE}/${slug}.json`, JSON.stringify({ low, positions: positions.map((v) => v.toArray()) }));
+  const { low, positions: settled } = redress ? await load(slug) : drapeDesign(design, body);
+  if (!redress) await writeFile(`${CACHE}/${slug}.json`, JSON.stringify({ low, positions: settled.map((v) => v.toArray()) }));
+  const positions = pressFolds(refine(low, low.start), design.pieces.map(({ name }) => name), settled, body, design.folds, design.recesses);
 
   const images = painted ? await paint(design, bakeMaps(design, low, refine(low, low.start), positions, body)) : {};
   const standing = positions.slice(0, low.start.length);
@@ -166,7 +168,7 @@ for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), 
   scene.updateMatrixWorld(true);
   mesh.bind(new Skeleton(boneOrder.map((name) => bones.get(name)!)));
   const plain = (await new GLTFExporter().parseAsync(scene, { binary: true })) as ArrayBuffer;
-  const glb = painted ? addTextures(Buffer.from(plain), images, Boolean(design.studs || design.metal)) : Buffer.from(plain);
+  const glb = painted ? addTextures(Buffer.from(plain), images, Boolean(design.studs || design.metal), design.finish) : Buffer.from(plain);
   await writeFile(`${OUT}/${slug}.glb`, glb);
   for (const [name, image] of Object.entries(images)) await writeFile(`${CACHE}/${slug}-${name}.webp`, image);
   const sizes = Object.entries(images).map(([name, image]) => `${name} ${Math.round(image.length / 1024)}`);
