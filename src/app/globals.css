@@ -50,8 +50,26 @@ body {
 
 /* React Three Fiber turns clicks back on for its own wrapper, so this has to win. */
 .fit-room-track,
-.fit-room-track * {
+.fit-room-track :not(.fit-room-turn) {
   pointer-events: none !important;
+}
+
+/* Lies over the character (Framing in Scene.tsx places it), so it can be dragged round. Phones can still scroll from here. */
+.fit-room-turn {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.fit-room-turn[data-held] {
+  cursor: grabbing;
+}
+
+.fit-room-turn:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: -0.5rem;
 }
 
 .fit-room-stage {
@@ -137,8 +155,9 @@ body {
   outline-offset: 3px;
 }
 
-/* With a mouse, the button shows only while you point at the piece (or tab to it). Touch has no pointing, so there it stays. */
-@media (hover: hover) {
+/* With a mouse, the button shows only while you point at the piece (or tab to it). A touchscreen laptop may call touch its
+   main input, so this asks for any mouse or trackpad. Touch alone has no pointing, so there the button stays. */
+@media (any-hover: hover) {
   .listing-card:not(:hover, :has(:focus-visible)) .listing-wear {
     opacity: 0;
   }

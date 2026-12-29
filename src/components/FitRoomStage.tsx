@@ -52,42 +52,57 @@ export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
   const still = lost === "context" ? "shown" : lost || canRender === false ? "arrive" : "wait";
 
   return (
-    <div
-      role="img"
-      aria-label="A figure in a full-face biker helmet and dark undersuit, standing and facing you"
-      data-stage={live ? "live" : "poster"}
-      className="relative size-full overflow-hidden"
-    >
-      <div data-figure className="opening-figure">
-        <Image
-          src={poster}
-          alt=""
-          preload
-          sizes="150vh"
-          data-still={still}
-          className={`opening-still size-full ${live ? "invisible" : ""}`}
-        />
-      </div>
-      <div data-figure-listing className="listing-figure" />
-      {canRender && (
-        <div className={`absolute inset-0 ${live ? "" : "invisible"}`}>
-          <SceneBoundary
-            onError={() => {
-              setLost("failed");
-              setLive(false);
-            }}
-          >
-            <Scene
-              garments={garments}
-              onReady={() => setLive(true)}
-              onLost={() => {
-                setLost("context");
+    <div data-fit-room className="relative size-full">
+      <div
+        role="img"
+        aria-label="A figure in a full-face biker helmet and dark undersuit, standing and facing you"
+        data-stage={live ? "live" : "poster"}
+        className="relative size-full overflow-hidden"
+      >
+        <div data-figure className="opening-figure">
+          <Image
+            src={poster}
+            alt=""
+            preload
+            sizes="150vh"
+            data-still={still}
+            className={`opening-still size-full ${live ? "invisible" : ""}`}
+          />
+        </div>
+        <div data-figure-listing className="listing-figure" />
+        {canRender && (
+          <div className={`absolute inset-0 ${live ? "" : "invisible"}`}>
+            <SceneBoundary
+              onError={() => {
+                setLost("failed");
                 setLive(false);
               }}
-            />
-          </SceneBoundary>
-        </div>
-      )}
+            >
+              <Scene
+                garments={garments}
+                onReady={() => setLive(true)}
+                onLost={() => {
+                  setLost("context");
+                  setLive(false);
+                }}
+              />
+            </SceneBoundary>
+          </div>
+        )}
+      </div>
+      <div
+        data-turn
+        hidden={!live}
+        role="slider"
+        tabIndex={0}
+        aria-label="Turn the character"
+        aria-orientation="horizontal"
+        aria-valuemin={-180}
+        aria-valuemax={180}
+        aria-valuenow={0}
+        aria-valuetext="Showing the front"
+        className="fit-room-turn"
+      />
     </div>
   );
 }

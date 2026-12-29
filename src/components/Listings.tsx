@@ -68,7 +68,8 @@ export function Listings({ pieces }: { pieces: readonly Listing[] }) {
                   src={`/api/listing-photo/${piece.slug}`}
                   alt={`${piece.name}, laid flat`}
                   fill
-                  sizes="(max-aspect-ratio: 1/1) 50vw, 25vw"
+                  // The optimiser keeps its copy for hours, so a replaced photo would not show.
+                  unoptimized
                   className="object-contain"
                 />
                 {piece.modelUrl && live && <WearButton piece={piece} onChange={setMessage} />}

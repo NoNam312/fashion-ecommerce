@@ -2,9 +2,9 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import { AnimationMixer, Vector3 } from "three";
+import { AnimationMixer, MathUtils, Vector3 } from "three";
 import { breathAt, createBaseIdle } from "./idle/base";
-import { Gaze, anglesTowards } from "./idle/gaze";
+import { Gaze, anglesTowards, type Angles } from "./idle/gaze";
 import { Springs } from "./idle/springs";
 import type { Garment } from "@/lib/garments";
 import { SLOTS, useOutfit, type Outfit } from "@/store/outfit";
@@ -12,23 +12,27 @@ import { Wardrobe } from "./garments";
 import type { Finish } from "./helmet";
 import { createStandIn } from "./standIn";
 import { createStudio } from "./studio";
+import type { Turn } from "./turn";
 
 /** How far in front of the face the cursor is imagined to be, in metres. */
 const CURSOR_DISTANCE = 0.9;
 /** After a pause or a slow frame, carry on from here instead of jumping ahead. */
 const LONGEST_STEP = 0.1;
 const FADE_SECONDS = 0.4;
+/** After a change of clothes, look from the front for at least this long before turning round. */
+const SETTLE_SECONDS = 3;
 
 type Props = {
   reducedMotion: boolean;
   finish: Finish;
   garments: readonly Garment[];
+  turn: Turn;
   /** Called once the first outfit is on, or has failed to load. */
   onDressed: () => void;
 };
 
-/** Owns the rig and the single per-frame update: mixer, then gaze, then springs. */
-export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
+/** Owns the rig and the single per-frame update: mixer, then turn, then gaze, then springs. */
+export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Props) {
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
   const renderer = useThree((state) => state.gl);
@@ -45,6 +49,8 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
       still: mixer.clipAction(createBaseIdle({ still: true })),
       gaze: new Gaze(figure.bones),
       springs: new Springs(figure.bones),
+      /** The way to the cursor. Without one, a little to the side, because it never stares dead ahead. */
+      cursor: { yaw: 0.2, pitch: 0.03 } as Angles,
     };
   }, [finish]);
 
@@ -77,14 +83,16 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
       if (!gone) onDressed();
     });
     const stop = useOutfit.subscribe((state, before) => {
-      if (state.outfit !== before.outfit) void dress(state.outfit);
+      if (state.outfit === before.outfit) return;
+      turn.hold(SETTLE_SECONDS);
+      void dress(state.outfit);
     });
     return () => {
       gone = true;
       stop();
       wardrobe.dispose();
     };
-  }, [rig, garments, onDressed, renderer, camera, scene]);
+  }, [rig, garments, turn, onDressed, renderer, camera, scene]);
 
   useEffect(
     () => () => {
@@ -124,16 +132,30 @@ export function Avatar({ reducedMotion, finish, garments, onDressed }: Props) {
       // The angles are from where the character faces, which turns as the page scrolls.
       rig.figure.group.worldToLocal(head);
       rig.figure.group.worldToLocal(target);
-      rig.gaze.lookAt(anglesTowards(head, target));
+      const { yaw, pitch } = anglesTowards(head, target);
+      // It can't see a cursor behind its back.
+      const seen = MathUtils.smoothstep(Math.cos(turn.heading), -0.3, 0.4);
+      Object.assign(rig.cursor, { yaw: yaw * seen, pitch: pitch * seen });
+      if (turn.attention === 1) rig.gaze.lookAt(rig.cursor);
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => window.removeEventListener("pointermove", onMove);
-  }, [rig, camera, canvas, reducedMotion]);
+  }, [rig, turn, camera, canvas, reducedMotion]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, LONGEST_STEP);
     rig.gaze.undo();
+    turn.undo(rig.figure.bones);
+    if (Object.values(useOutfit.getState().status).includes("loading")) turn.hold(SETTLE_SECONDS);
     rig.mixer.update(dt);
+    turn.apply(rig.figure.group, rig.figure.bones, dt, reducedMotion);
+    if (turn.attention < 1) {
+      const { yaw, pitch } = turn.look;
+      rig.gaze.lookAt({
+        yaw: MathUtils.lerp(yaw, rig.cursor.yaw, turn.attention),
+        pitch: MathUtils.lerp(pitch, rig.cursor.pitch, turn.attention),
+      });
+    }
     if (!reducedMotion) rig.gaze.apply(rig.figure.group, dt);
     const breath = breathAt((reducedMotion ? rig.still : rig.full).time);
     rig.springs.update(rig.figure.group, breath, dt, reducedMotion);

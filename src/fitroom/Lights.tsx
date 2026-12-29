@@ -2,10 +2,11 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ACESFilmicToneMapping, CanvasTexture, NeutralToneMapping, Object3D, type DirectionalLight } from "three";
+import { ACESFilmicToneMapping, CanvasTexture, NeutralToneMapping, Object3D, type DirectionalLight, type Group, type MeshBasicMaterial } from "three";
 import { useLight, type LightMode } from "@/store/light";
 import type { Arrival } from "./arrival";
 import { jointAt } from "./skeleton";
+import type { Turn } from "./turn";
 
 /**
  * Three-point light: a soft key from the front, a weak fill from the other side and a rim from behind.
@@ -36,26 +37,41 @@ function createSmudge() {
   return new CanvasTexture(canvas);
 }
 
-/** A tight dark patch under each shoe and a wide faint one around both. The feet never leave the floor in the idle, so these can stay put. */
-function ContactShadows({ strength }: { strength: number }) {
+/** A tight dark patch under each shoe, which follows it and lightens as it lifts, and a wide faint one around both. */
+function ContactShadows({ strength, arrival, turn }: { strength: number; arrival: Arrival; turn: Turn }) {
   const smudge = useMemo(() => createSmudge(), []);
   useEffect(() => () => smudge.dispose(), [smudge]);
-  const patches: { x: number; size: [number, number]; opacity: number }[] = [
-    { x: 0, size: [1.25, 0.95], opacity: strength * 0.3 },
-    ...["foot_l", "foot_r"].map((name) => ({ x: jointAt(name)[0], size: [0.32, 0.46] as [number, number], opacity: strength })),
-  ];
-  return patches.map(({ x, size, opacity }) => (
-    <mesh key={x} rotation-x={-Math.PI / 2} position={[x, 0.002, 0.045]} renderOrder={1}>
-      <planeGeometry args={size} />
-      <meshBasicMaterial map={smudge} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
-    </mesh>
-  ));
+  const shoes = useRef<(Group | null)[]>([]);
+  const patches = useRef<(MeshBasicMaterial | null)[]>([]);
+  useFrame(() => {
+    turn.feet.forEach(({ angle, lift }, i) => {
+      if (shoes.current[i]) shoes.current[i].rotation.y = arrival.turn + angle;
+      if (patches.current[i]) patches.current[i].opacity = strength * Math.max(0.25, 1 - lift * 50);
+    });
+  });
+  const patch = { map: smudge, transparent: true, depthWrite: false, toneMapped: false };
+  return (
+    <>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, 0.045]} renderOrder={1}>
+        <planeGeometry args={[1.25, 0.95]} />
+        <meshBasicMaterial {...patch} opacity={strength * 0.3} />
+      </mesh>
+      {turn.feet.map(({ side }, i) => (
+        <group key={side} ref={(group) => void (shoes.current[i] = group)}>
+          <mesh rotation-x={-Math.PI / 2} position={[jointAt(`foot_${side}`)[0], 0.002, 0.045]} renderOrder={1}>
+            <planeGeometry args={[0.32, 0.46]} />
+            <meshBasicMaterial ref={(material) => void (patches.current[i] = material)} {...patch} opacity={strength} />
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
 }
 
 /** Where the wall light ends up. It starts straight in front, which hides the shadow behind the character. */
 const WALL_LIGHT_X = 2.5;
 
-export function Lights({ detail, arrival }: { detail: number; arrival: Arrival }) {
+export function Lights({ detail, arrival, turn }: { detail: number; arrival: Arrival; turn: Turn }) {
   const look = LOOKS[useLight((state) => state.light)];
   const get = useThree((state) => state.get);
   useEffect(() => {
@@ -109,7 +125,7 @@ export function Lights({ detail, arrival }: { detail: number; arrival: Arrival }
       <directionalLight target={target} position={[-3, 1.6, 2.6]} intensity={look.fill} />
       <directionalLight target={target} position={[-2.4, 2.6, -2.8]} intensity={look.rim} />
       <directionalLight target={target} position={[3, 1.4, -2]} intensity={look.wrap} />
-      <ContactShadows strength={look.contact} />
+      <ContactShadows strength={look.contact} arrival={arrival} turn={turn} />
     </>
   );
 }

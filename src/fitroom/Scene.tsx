@@ -10,6 +10,8 @@ import { DEFAULT_FINISH, isFinish } from "./helmet";
 import { Lights } from "./Lights";
 import { Room } from "./Room";
 import { useOnScreen, useReducedMotion } from "./hooks";
+import { Turn } from "./turn";
+import { useTurnControl } from "./useTurnControl";
 
 type Props = {
   garments: readonly Garment[];
@@ -77,7 +79,7 @@ function Framing({ arrival, reducedMotion }: { arrival: Arrival; reducedMotion: 
 
   const frame = useCallback(() => {
     if (!boxes.current) return;
-    const { camera, size } = get();
+    const { camera, size, gl } = get();
     const scrolled = MathUtils.smoothstep(window.scrollY / size.height, 0.05, 0.95);
     // With reduced motion the character changes place in one step instead of travelling.
     const along = reducedMotion ? Math.round(scrolled) : scrolled;
@@ -89,6 +91,13 @@ function Framing({ arrival, reducedMotion }: { arrival: Arrival; reducedMotion: 
     lens.aspect = from.width / from.height;
     lens.setViewOffset(at("width"), at("height"), -at("left"), -at("top"), size.width, size.height);
     arrival.scroll(along);
+    // The part of the page that can be dragged covers the figure, which fills about the middle fifth of its box.
+    const grip = gl.domElement.closest("[data-fit-room]")?.querySelector<HTMLElement>("[data-turn]");
+    if (!grip) return;
+    grip.style.left = `${at("left") + at("width") * 0.38}px`;
+    grip.style.top = `${at("top")}px`;
+    grip.style.width = `${at("width") * 0.24}px`;
+    grip.style.height = `${at("height")}px`;
   }, [get, arrival, reducedMotion]);
 
   useLayoutEffect(() => {
@@ -119,6 +128,8 @@ export default function Scene({ garments, onReady, onLost }: Props) {
   const running = useOnScreen(frame);
   const reducedMotion = useReducedMotion();
   const [arrival] = useState(() => new Arrival());
+  const [turn] = useState(() => new Turn());
+  useTurnControl(frame, turn);
   // The still image stays up until the first outfit is on.
   const [dressed, setDressed] = useState(false);
   const onDressed = useCallback(() => setDressed(true), []);
@@ -144,8 +155,8 @@ export default function Scene({ garments, onReady, onLost }: Props) {
         }}
       >
         <Framing arrival={arrival} reducedMotion={reducedMotion} />
-        <Stage arrival={arrival} lights={<Lights detail={maxPixelRatio === 2 ? 2048 : 1024} arrival={arrival} />}>
-          <Avatar reducedMotion={reducedMotion} finish={finish} garments={garments} onDressed={onDressed} />
+        <Stage arrival={arrival} lights={<Lights detail={maxPixelRatio === 2 ? 2048 : 1024} arrival={arrival} turn={turn} />}>
+          <Avatar reducedMotion={reducedMotion} finish={finish} garments={garments} turn={turn} onDressed={onDressed} />
         </Stage>
         <Resume running={running} />
         <Room arrival={arrival} />
