@@ -114,11 +114,17 @@ async function wearing(...slugs: string[]) {
       if (k % (frames / 6) === 0) check(k / (frames / 6));
     }
   };
-  /** Plays what the character does when a piece goes on, favouring one side, and stops five times a second. */
-  const react = (slot: Garment["slot"], side: "left" | "right", check: (moment: string) => void) => {
+  /**
+   * Plays what the character does when a piece goes on, favouring one side, and stops five times a second.
+   * `shrugged` cuts in on the shrug for a hoodie after that many seconds, and looks only at the first moments.
+   */
+  const react = (slot: Garment["slot"], side: "left" | "right", check: (moment: string) => void, shrugged = 0) => {
     const reactions = new Reactions(() => (side === "left" ? 0.9 : 0));
-    reactions.play(slot);
-    for (let k = 1; reactions.playing; k++) {
+    if (shrugged) reactions.play("outer");
+    else reactions.play(slot);
+    const cut = Math.round(shrugged * 60);
+    for (let k = 1 - cut; reactions.playing && (!shrugged || k <= 24); k++) {
+      if (shrugged && k === 1) reactions.play(slot);
       reactions.undo();
       gaze.undo();
       mixer.update(1 / 60);
@@ -126,7 +132,7 @@ async function wearing(...slugs: string[]) {
       gaze.lookAt(reactions.steer({ yaw: 0, pitch: 0 }));
       gaze.apply(figure.group, 1 / 60);
       springs.update(figure.group, breathAt(action.time), 1 / 60);
-      if (k % 12 === 0) check(`${slot} ${side} ${(k / 60).toFixed(1)}s`);
+      if (k > 0 && (k % 12 === 0 || (shrugged && k === 6))) check(`${slot} ${side} ${(k / 60).toFixed(1)}s${shrugged ? ` after a ${shrugged}s shrug` : ""}`);
     }
   };
   return { figure, worn, posed, play, react };
@@ -227,7 +233,7 @@ describe("attaching a garment", () => {
     expect(poking).toEqual([]);
   }, 30_000);
 
-  it.each(["faded-zip-hoodie", "ripped-faded-zip-hoodie"])("keeps the jeans inside the %s, and its hood clear of the helmet, through the whole idle", async (slug) => {
+  it.each(["faded-zip-hoodie", "ripped-faded-zip-hoodie", "colour-block-windbreaker"])("keeps the jeans inside the %s, and its hood or collar clear of the helmet, through the whole idle", async (slug) => {
     const { figure, worn, posed, play } = await wearing(slug, "faded-baggy-jeans");
     const [hoodie, jeans] = worn;
     const helmets = figure.helmet.group.children as Mesh[];
@@ -304,7 +310,12 @@ describe("attaching a garment", () => {
       }
     };
     play(look);
-    for (const slot of ["top", "outer", "bottom"] as const) for (const side of ["left", "right"] as const) react(slot, side, look);
+    for (const side of ["left", "right"] as const) {
+      react("top", side, look);
+      react("bottom", side, look);
+      // A tee and a hoodie are never on together, so the shrug only reaches a tee that takes the hoodie's place halfway.
+      for (const shrugged of [0.4, 1]) react("top", side, look, shrugged);
+    }
     expect(checked).toBeGreaterThan(100);
     expect(poking).toEqual([]);
   }, 30_000);
@@ -357,7 +368,7 @@ describe("swapping", () => {
     expect(springs.bottom.cover.value).toBe(UNCOVERED);
   });
 
-  it.each(["faded-zip-hoodie", "ripped-faded-zip-hoodie"])("shows a white undershirt at the neck and hem of the %s, and the top's own colours without it", async (slug) => {
+  it.each([["faded-zip-hoodie", 0.841], ["ripped-faded-zip-hoodie", 0.841], ["colour-block-windbreaker", 0.852]] as const)("shows a white undershirt at the neck and hem of the %s, and a shirt's own colours once it replaces the hoodie", async (slug, band) => {
     const { bones, group } = createStandIn();
     const springs = new Springs(bones);
     const wardrobe = new Wardrobe({ bones, body: group, springs, setHidden: () => {}, load: readGlb });
@@ -372,15 +383,59 @@ describe("swapping", () => {
     // The top has to be the longer one, or no white would show below the band.
     expect(from - topHem).toBeGreaterThan(0.03);
     // The white starts at the band. A long zip pull once counted as the hem and left a gap.
-    expect(from).toBeCloseTo(0.841, 2);
+    expect(from).toBeCloseTo(band, 2);
     // The undershirt hangs from a ring the size of the hips.
     const { z: halfWidth, w: halfDepth } = springs.top.grip.value;
     expect(halfWidth).toBeGreaterThan(0.15);
     expect(halfDepth).toBeGreaterThan(0.13);
     expect(springs.outer.tuck.value.x).toBe(0);
-    await wardrobe.wear("outer", undefined);
+    await Promise.all([wardrobe.wear("top", item("suede-star-tee")), wardrobe.wear("outer", undefined)]);
     expect(springs.top.tuck.value.z).toBe(0);
     expect(springs.top.tuck.value.x).toBe(0);
+  });
+
+  it("wears a shirt or a hoodie, never both, and stays dressed while they swap", async () => {
+    const { load, finish } = manualLoads();
+    const { body, wardrobe } = setUp(load);
+    const tee = garment("tee");
+    const hoodie = { ...garment("hoodie", "outer"), undershirt: garment("under") };
+    const change = (top?: Garment, outer?: Garment) => Promise.all([wardrobe.wear("top", top), wardrobe.wear("outer", outer)]);
+
+    const first = change(tee);
+    finish("tee");
+    await first;
+    const shirt = body.children[0];
+
+    const second = change(undefined, hoodie);
+    await new Promise((done) => setTimeout(done));
+    expect(body.children).toEqual([shirt]);
+    finish("under");
+    finish("hoodie");
+    await second;
+    // The hoodie and its undershirt.
+    expect(body.children).toHaveLength(2);
+    expect(body.children).not.toContain(shirt);
+
+    await change(tee);
+    expect(body.children).toEqual([shirt]);
+    await change(undefined, hoodie);
+    await change();
+    expect(body.children).toEqual([]);
+  });
+
+  it("keeps the shirt on if the hoodie can't load, and still lets it be taken off", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { load, finish, fail } = manualLoads();
+    const { body, wardrobe } = setUp(load);
+    const first = wardrobe.wear("top", garment("tee"));
+    finish("tee");
+    await first;
+    const second = Promise.all([wardrobe.wear("top", undefined), wardrobe.wear("outer", garment("hoodie", "outer"))]);
+    fail("hoodie");
+    await second;
+    expect(body.children).toHaveLength(1);
+    await Promise.all([wardrobe.wear("top", undefined), wardrobe.wear("outer", undefined)]);
+    expect(body.children).toEqual([]);
   });
 
   it("keeps the old garment on until the new one is ready", async () => {

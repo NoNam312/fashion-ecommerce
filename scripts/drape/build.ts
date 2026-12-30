@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Group, MeshStandardMateria
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { BONE_NAMES, createBones } from "../../src/fitroom/skeleton.ts";
 import { bakeMaps, buildModel, type Maps } from "./bake.ts";
-import { baggyJeans, camoCargos, doubleKneeJeans, flameTee, longSleeve, starTee, vintageJeans, zipCargos, zipHoodie, type Design } from "./garments.ts";
+import { baggyJeans, camoCargos, doubleKneeJeans, flameTee, longSleeve, starTee, vintageJeans, windbreaker, zipCargos, zipHoodie, type Design } from "./garments.ts";
 import { pressFolds } from "./folds.ts";
 import { refine, sew, type Cloth } from "./pattern.ts";
 import { createBody, settle } from "./simulate.ts";
@@ -128,7 +128,7 @@ await mkdir(OUT, { recursive: true });
 await mkdir(CACHE, { recursive: true });
 
 // From the skin out: each is draped over the ones before it.
-for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), vintageJeans(), doubleKneeJeans(), zipCargos(), camoCargos(), starTee(), flameTee()]) {
+for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), vintageJeans(), doubleKneeJeans(), zipCargos(), camoCargos(), starTee(), flameTee(), windbreaker()]) {
   const { slug } = design;
   if (only.length > 0 && !only.includes(slug)) continue;
   const under: { at: Vector3; out: Vector3 }[] = [];

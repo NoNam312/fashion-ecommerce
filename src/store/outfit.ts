@@ -3,6 +3,11 @@ import { create } from "zustand";
 export const SLOTS = ["head", "top", "outer", "bottom", "shoes", "accessory"] as const;
 export type Slot = (typeof SLOTS)[number];
 
+/** Shirts and hoodies are one layer, so only one of these is ever worn. */
+const UPPER: readonly Slot[] = ["top", "outer"];
+/** The slot that has to be empty for a piece in this one. */
+export const sharesLayer = (slot: Slot) => (UPPER.includes(slot) ? UPPER.find((other) => other !== slot) : undefined);
+
 /** Which garment, by slug, is chosen for each slot. */
 export type Outfit = Partial<Record<Slot, string>>;
 export type SlotStatus = "loading" | "worn" | "failed";
@@ -19,6 +24,10 @@ type OutfitStore = {
 export const useOutfit = create<OutfitStore>((set) => ({
   outfit: { top: "tribal-long-sleeve", bottom: "faded-baggy-jeans" },
   status: {},
-  wear: (slot, slug) => set((state) => ({ outfit: { ...state.outfit, [slot]: slug } })),
+  wear: (slot, slug) =>
+    set((state) => {
+      const other = slug && sharesLayer(slot);
+      return { outfit: { ...state.outfit, ...(other && { [other]: undefined }), [slot]: slug } };
+    }),
   setStatus: (slot, status) => set((state) => ({ status: { ...state.status, [slot]: status } })),
 }));

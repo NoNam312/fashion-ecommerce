@@ -13,8 +13,16 @@ export type Garment = {
    * The rest of the top is not drawn down to the outer hem, so it can never poke through.
    */
   closed?: number;
-  /** Hoodies: whatever peeks out from underneath is drawn as a plain white tee. */
-  whiteUndershirt?: boolean;
+  /** Hoodies: the shape that peeks out at the neck and hem, drawn as a plain white tee. Not a piece the shopper chose. */
+  undershirt?: Garment;
+};
+
+const TRIBAL_LONG_SLEEVE: Garment = {
+  slug: "tribal-long-sleeve",
+  name: "Tribal long sleeve",
+  slot: "top",
+  modelUrl: "/models/test/tribal-long-sleeve.glb",
+  hides: ["torso", "upper_arms", "forearms"],
 };
 
 /**
@@ -30,13 +38,7 @@ export const TEST_GARMENTS: readonly Garment[] = [
     modelUrl: "/models/test/test-tee.glb",
     hides: ["torso", "upper_arms"],
   },
-  {
-    slug: "tribal-long-sleeve",
-    name: "Tribal long sleeve",
-    slot: "top",
-    modelUrl: "/models/test/tribal-long-sleeve.glb",
-    hides: ["torso", "upper_arms", "forearms"],
-  },
+  TRIBAL_LONG_SLEEVE,
   {
     slug: "suede-star-tee",
     name: "Suede star tee",
@@ -58,10 +60,10 @@ export const TEST_GARMENTS: readonly Garment[] = [
     name: "Faded zip hoodie",
     slot: "outer",
     modelUrl: "/models/test/faded-zip-hoodie.glb",
-    // The neck is open, so the chest stays unless a top hides it.
+    // The neck is open, so the chest stays unless the undershirt hides it.
     hides: ["upper_arms", "forearms"],
     closed: 0.1,
-    whiteUndershirt: true,
+    undershirt: TRIBAL_LONG_SLEEVE,
   },
   {
     slug: "ripped-faded-zip-hoodie",
@@ -70,7 +72,16 @@ export const TEST_GARMENTS: readonly Garment[] = [
     modelUrl: "/models/test/ripped-faded-zip-hoodie.glb",
     hides: ["upper_arms", "forearms"],
     closed: 0.1,
-    whiteUndershirt: true,
+    undershirt: TRIBAL_LONG_SLEEVE,
+  },
+  {
+    slug: "colour-block-windbreaker",
+    name: "Colour-block windbreaker",
+    slot: "outer",
+    modelUrl: "/models/test/colour-block-windbreaker.glb",
+    hides: ["upper_arms", "forearms"],
+    closed: 0.1,
+    undershirt: TRIBAL_LONG_SLEEVE,
   },
   {
     slug: "faded-baggy-jeans",

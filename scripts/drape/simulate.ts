@@ -11,9 +11,9 @@ const REACH = 0.06;
 
 export type Body = { distance: (x: number, y: number, z: number) => number };
 
-/** The standing figure as a distance field. `padding` thickens it, for example over the hips where jeans sit. */
+/** The standing figure as a distance field. `padding` thickens it, for example over the hips where jeans sit. `across` is the distance from the middle of the body. */
 export function createBody(
-  padding: (y: number, limb: string) => number = () => 0,
+  padding: (y: number, limb: string, across: number) => number = () => 0,
   /** Clothes already on, so the next layer rests on top of them. */
   under: { at: Vector3; out: Vector3 }[] = [],
   clear?: { at: [number, number, number]; radii: [number, number, number] },
@@ -73,7 +73,7 @@ export function createBody(
     for (let cell = 0; cell < field.length; cell++) {
       if (weight[cell] === 0) continue;
       const y = LOW[1] + (Math.floor(cell / nx) % ny) * CELL;
-      field[cell] = Math.min(field[cell]!, total[cell]! / weight[cell]! - padding(y, limb));
+      field[cell] = Math.min(field[cell]!, total[cell]! / weight[cell]! - padding(y, limb, Math.abs(LOW[0] + (cell % nx) * CELL)));
     }
   }
   if (clear) {

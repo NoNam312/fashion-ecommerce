@@ -24,6 +24,7 @@ Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Upda
 ### Main screen: the Fit Room
 - White opening screen: the brand name set huge, with the full-body character standing to one side, wearing a full outfit on load. Never an empty mannequin.
 - Slots: `head`, `top`, `outer`, `bottom`, `shoes`, `accessory`. Each opens a small tray of 3D thumbnails.
+- `top` and `outer` are one layer: putting on a shirt takes the hoodie off, and the other way round. Hoodies show a plain white undershirt that is not for sale.
 - Choosing an item swaps it at once, the character reacts, and the scene shifts to that item's vibe.
 - Drag to turn the character. Scroll or pinch to zoom, limited to full body through to torso.
 - A running outfit list shows each piece, size picker, price and total, with "Add fit to cart".
@@ -145,7 +146,7 @@ Spring bones that exist only on a garment (strings, hems) are the exception: att
 
 ### Clipping
 - Split the body mesh into regions: `torso`, `upper_arms`, `forearms`, `hips`, `thighs`, `calves`, `feet`. Each garment lists the regions it `hides`.
-- Layer order from the skin out: top → outer. Tops need a slim variant or a shape key for wearing under `outer`.
+- Tops and outers are never worn together. A hoodie brings its own undershirt (`undershirt` in `src/lib/garments.ts`).
 - Test every garment against all fidget and reaction clips, not just the rest pose.
 
 ### Budgets
@@ -198,7 +199,7 @@ Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the sce
 ```
 product   slug, name, vibes[], slot, tier, description, care, photos[], active
 variant   product_id, size, colour, price_aud, measurements_cm, supplier_sku, cost, stock_checked_at
-garment   product_id, colour, model_url, hides[], supports_under_outer
+garment   product_id, colour, model_url, hides[]
 order     stripe_id, status, address, items[], total_aud
 shipment  order_id, supplier_order_id, tracking, status
 ```

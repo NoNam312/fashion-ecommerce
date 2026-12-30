@@ -49,12 +49,13 @@ test("starts in studio light, and true colour can be chosen", async ({ page }) =
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live");
 });
 
-test("wears a hoodie over a top, and takes it off again", async ({ page }) => {
+test("swaps a shirt for a hoodie and back, never both", async ({ page }) => {
   await open(page);
   const outer = page.getByRole("group", { name: "Outer" });
   await outer.getByText("Faded zip hoodie", { exact: true }).click();
   await expect(status(page)).toContainText("Outer: wearing Faded zip hoodie.");
+  await expect(status(page)).toContainText("Top: nothing on.");
+  await page.getByRole("group", { name: "Top" }).getByText("Tribal long sleeve", { exact: true }).click();
   await expect(status(page)).toContainText("Top: wearing Tribal long sleeve.");
-  await outer.getByText("None", { exact: true }).click();
   await expect(status(page)).toContainText("Outer: nothing on.");
 });

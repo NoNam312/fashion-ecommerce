@@ -16,5 +16,8 @@ These are computer working times, start to finish, including waiting for answers
 | Brown hoodie, new fabric | 2026-12-29 | about 20 min | Reused | Brushed fleece in one even brown at the owner's request. The listing photo has a pale faded chest. Sleeves no longer leave a fixed shadow on the body of any top. |
 | Suede star tee | 2026-12-29 | about 35 min for both tees | New cut: `tee()` | First short sleeves, which later tees can reuse. Listing says 80% polyester, 20% spandex, so it has a short suede nap. Most of the time went on stopping an arm showing through when the character shrugs. |
 | Flame panel tee | 2026-12-29 | shared with the suede tee | Reused: `tee()` | 100% cotton jersey. White panels traced from the photos, with raised satin stitching. The seller's neck label carries another brand name, so it is left blank here. |
+| Both tees, own cuts | 2026-12-30 | about 1 h 30 min | `tee(cut)` | The first two tees shared one shape. Each now has its own size M cut from the listing: close suede, boxy cotton. |
+| Both tees, shorter | 2026-12-30 | about 10 min | `shorten()` | The chart length reached the crotch, which the owner found too long. Both are 6 cm shorter than the chart (65 and 66 cm), so the hem sits on the hips. |
+| Colour-block windbreaker | 2026-12-30 | about 2 h of work | New cut: `windbreaker()` | First jacket: elastic hem and cuffs, stand collar, cord piping. Listing says 100% polyester. Most of the time went on the thin crinkled cloth, which first looked like leather, and on the bunched cuffs. |
 
 The tribal long sleeve and faded baggy jeans were made before this log started, so their times are not known.

@@ -1555,6 +1555,259 @@ function starShadow(ctx, job, scale) {
   });
 }
 
+// ---------------------------------------------------------------- windbreaker
+
+/** 100% polyester, light plain weave with a low shine. Colours measured off the listing's photos. */
+const SHELLS = {
+  "colour-block-windbreaker": {
+    green: [62, 74, 70], brown: [70, 50, 44], cream: [160, 150, 133], cord: "#a59c88", zip: [84, 59, 53],
+    dark: "rgba(8,14,13,.5)", stitchGreen: "rgba(98,126,117,.5)", stitchBrown: "rgba(126,92,80,.5)", stitchCream: "rgba(112,102,86,.6)",
+    metal: ["#8d837b", "#2b2624", "#5c544f"],
+  },
+};
+
+/** Fronts are mirrored, so their inside is on the other side of a line. */
+const turned = (name) => (name === "frontR" || name === "bandR" || name === "collarR" ? -1 : 1);
+
+/** Which colour of cloth is where. */
+function shellPanels(ctx, job, scale) {
+  const { marks } = job;
+  const own = SHELLS[job.slug];
+  const fill = (rgb, points) => {
+    ctx.fillStyle = `rgb(${rgb})`;
+    trace(ctx, points);
+    ctx.fill();
+  };
+  const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  for (const { name, edges } of job.edges) {
+    onPiece(ctx, job, scale, name, () => {
+      ctx.save();
+      const all = Object.values(edges).flat();
+      const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
+      const pad = 0.006;
+      const whole = box(Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad);
+      trace(ctx, whole);
+      ctx.clip();
+      fill(/^(band|collar)/.test(name) ? own.brown : own.green, whole);
+      for (const flip of name === "back" ? [1, -1] : [turned(name)]) {
+        ctx.save();
+        ctx.scale(flip, 1);
+        if (name.startsWith("front") || name === "back") {
+          const [yoke, cream, strap] = name === "back" ? [marks.yokeBack.filter(([x]) => x >= 0), marks.creamBack, marks.strapBack] : [marks.yoke, marks.cream, marks.strap];
+          fill(own.brown, [[-0.001, 0.7], [-0.001, yoke[0][1]], ...yoke, [0.4, yoke.at(-1)[1]], [0.4, 0.7]]);
+          ctx.save();
+          trace(ctx, [[-0.001, 0.7], [-0.001, yoke[0][1]], ...yoke, [0.4, yoke.at(-1)[1]], [0.4, 0.7]]);
+          ctx.clip();
+          fill(own.cream, [[cream[0][0] - 0.004, cream[0][1] + 0.03], ...cream, [0.4, cream.at(-1)[1]], [0.4, cream[0][1] + 0.03]]);
+          ctx.restore();
+          fill(own.brown, [[0.06, strap[0][1] + 0.008], ...strap, [0.33, strap.at(-1)[1] - 0.03], [0.33, 1.6], [0.06, 1.6]]);
+        }
+        if (name.startsWith("front") || name === "bandL" || name === "bandR") fill(own.zip, box(-0.002, -0.1, 0.0082, 1.411));
+        if (name.startsWith("collar")) fill(own.zip, box(-0.002, -0.01, 0.0082, marks.slider[1][1] + 0.002));
+        ctx.restore();
+      }
+      if (name.startsWith("sleeve")) {
+        fill(own.cream, [...marks.bandTop, ...[...marks.bandBottom].reverse()]);
+        fill(own.brown, box(marks.sleeveStrapBack[0][0], -0.7, marks.sleeveStrap[0][0], 0.02));
+      }
+      ctx.restore();
+    });
+  }
+}
+
+/** Every place where elastic gathers the cloth: a line, how far the pleats run on either side, and the part inside the elastic. */
+function eachGather(job, scale, ctx, draw) {
+  for (const { name, edges } of job.edges) {
+    const next = random(name.length * 7 + name.charCodeAt(name.length - 1));
+    onPiece(ctx, job, scale, name, () => {
+      let from, to, at, up, down;
+      if (name.startsWith("band")) [from, to, at, up, down] = [Math.min(...edges.top.map((p) => p[0])), Math.max(...edges.top.map((p) => p[0])), -0.001, 0, 0.03];
+      else if (name.startsWith("sleeve")) [from, to, at, up, down] = [-0.18, 0.18, edges.cuff[0][1] + 0.044, 0.06, 0.044];
+      else if (edges.hem) [from, to, at, up, down] = [Math.min(...edges.hem.map((p) => p[0])), Math.max(...edges.hem.map((p) => p[0])), edges.hem[0][1], 0.19, 0];
+      else return;
+      for (let x = from + 0.003; x < to; x += 0.006 + next() * 0.006) {
+        const rise = up * (0.16 + 0.84 * next() ** 2.2);
+        const lean = (next() - 0.5) * 0.35;
+        draw(ctx, [[x + (next() - 0.5) * 0.003, at - down], [x, at], ...(rise ? [[x + lean * rise * 0.5, at + rise * 0.5], [x + lean * rise * 1.4, at + rise]] : [])], 0.5 + 0.5 * next());
+      }
+    });
+  }
+}
+
+/** Draws on a layer of its own and blurs it once: blurring hundreds of strokes one by one takes minutes. */
+function softly(ctx, blur, draw) {
+  const [layer, layerCtx] = canvasOf(ctx.canvas.width, ctx.canvas.height);
+  draw(layerCtx);
+  ctx.save();
+  ctx.filter = `blur(${blur}px)`;
+  ctx.drawImage(layer, 0, 0);
+  ctx.restore();
+}
+
+/** A stroke that thins out towards its last point. */
+const tapering = (ctx, points, colour, width) => {
+  for (let i = 1; i < points.length; i++) {
+    const last = points.length > 2 && i === points.length - 1;
+    line(ctx, [points[i - 1], points[i]], colour, width * (last ? 0.45 : points.length > 2 && i === points.length - 2 ? 0.75 : 1));
+  }
+};
+
+/** Seam lines, each with the rows of stitching beside it: which piece, the line, how far in, and on what colour. */
+function eachShellRow(ctx, job, scale, row) {
+  const { marks } = job;
+  for (const { name, edges } of job.edges) {
+    onPiece(ctx, job, scale, name, () => {
+      const inward = turned(name);
+      const near = (points, by, tone) => row(inset(points, by * inward), tone);
+      if (name.startsWith("front") || name === "back") {
+        for (const edge of ["arm", "armL", "armR"]) if (edges[edge]) [0.002, 0.0085].forEach((by) => near(edges[edge], by, "Green"));
+        for (const edge of ["neck", "neckL", "neckR"]) if (edges[edge]) near(edges[edge], 0.0035, "Green");
+      }
+      if (name.startsWith("collar")) near(edges.top, 0.005, "Brown");
+      if (name.startsWith("sleeve")) {
+        const wrist = edges.cuff[0][1] + 0.044;
+        row([[-0.18, wrist], [marks.sleeveStrapBack[0][0], wrist]], "Green");
+        row([[marks.sleeveStrap[0][0], wrist], [0.18, wrist]], "Green");
+        row([[marks.sleeveStrapBack[0][0], wrist], [marks.sleeveStrap[0][0], wrist]], "Brown");
+        row(marks.bandTop.map(([x, y]) => [x, y + 0.004]), "Green");
+        row(marks.bandBottom.map(([x, y]) => [x, y - 0.004]), "Green");
+      }
+      ctx.scale(name === "back" ? 1 : inward, 1);
+      if (name.startsWith("band")) row([[-0.306, -0.003], [0.306, -0.003]], "Brown");
+      if (name.startsWith("front")) {
+        row(marks.yoke.map(([x, y]) => [x, y + 0.008]), "Green");
+        row(marks.pocket.map(([x, y]) => [x + 0.008, y + 0.001]), "Brown");
+        row([[0.0105, 0.8], [0.0105, 1.215]], "Brown");
+        row([[0.0105, 1.225], [0.0105, 1.41]], "Green");
+      }
+      if (name === "back") row(marks.yokeBack.map(([x, y]) => [x, y + 0.008]), "Green");
+    });
+  }
+}
+
+const cordsOf = ({ marks }, name) =>
+  name.startsWith("front") ? [marks.strap] : name === "back" ? [marks.strapBack, marks.strapBack.map(([x, y]) => [-x, y])] : name.startsWith("sleeve") ? [marks.sleeveStrap, marks.sleeveStrapBack] : [];
+
+function shellRelief(ctx, job, scale) {
+  const { marks } = job;
+  softly(ctx, 0.0017 * scale, (layer) =>
+    eachGather(job, scale, layer, (_, points, deep) => {
+      tapering(layer, points.map(([x, y]) => [x + 0.0024, y]), `rgba(236,236,236,${0.75 * deep})`, 0.0046);
+      tapering(layer, points, `rgba(16,16,16,${0.95 * deep})`, 0.0038);
+    }),
+  );
+  // Stitches pull the thin cloth in, so each row sits in a shallow groove.
+  eachShellRow(ctx, job, scale, (points) => line(ctx, points, "rgba(70,70,70,.7)", 0.0017));
+  for (const { name, edges } of job.edges) {
+    onPiece(ctx, job, scale, name, () => {
+      for (const [edge, points] of Object.entries(edges)) if (/^(arm|cap|neck|top$)/.test(edge)) line(ctx, points, "#3a3a3a", 0.0026);
+      ctx.save();
+      ctx.scale(turned(name), 1);
+      if (name.startsWith("front")) {
+        line(ctx, marks.yoke.map(([x, y]) => [x, y - 0.0012]), "#101010", 0.0028);
+        line(ctx, marks.pocket.map(([x, y]) => [x - 0.0008, y]), "#484848", 0.002);
+        line(ctx, marks.cream, "#606060", 0.0018);
+      }
+      if (name === "back") {
+        line(ctx, marks.yokeBack.map(([x, y]) => [x, y - 0.0012]), "#101010", 0.0028);
+        for (const flip of [1, -1]) line(ctx, marks.creamBack.map(([x, y]) => [x * flip, y]), "#444", 0.0022);
+      }
+      if (edges.zip) {
+        const at = edges.zip.map((p) => p[1]);
+        const [low, high] = [Math.min(...at), Math.max(...at)];
+        line(ctx, [[0.0082, low], [0.0082, high]], "#383838", 0.0018);
+        for (let y = low; y < high; y += 0.0026) line(ctx, [[0, y], [0.0026, y]], "#d0d0d0", 0.0013);
+      }
+      ctx.restore();
+      if (name.startsWith("sleeve")) for (const seam of [marks.bandTop, marks.bandBottom]) line(ctx, seam, "#444", 0.0022);
+      for (const cord of cordsOf(job, name)) {
+        ctx.save();
+        if (name.startsWith("front")) ctx.scale(turned(name), 1);
+        line(ctx, cord, "#404040", 0.0072);
+        line(ctx, cord, "#dedede", 0.0032);
+        ctx.restore();
+      }
+    });
+  }
+}
+
+function shellThread(ctx, job, scale) {
+  const { marks } = job;
+  const own = SHELLS[job.slug];
+  // Shadows between the gathers.
+  softly(ctx, 0.0022 * scale, (layer) =>
+    eachGather(job, scale, layer, (_, points, deep) => {
+      tapering(layer, points, `rgba(10,8,8,${0.5 * deep})`, 0.0046);
+      tapering(layer, points.map(([x, y]) => [x + 0.0028, y]), `rgba(190,180,172,${0.09 * deep})`, 0.0024);
+    }),
+  );
+  eachShellRow(ctx, job, scale, (points, tone) => {
+    line(ctx, points, "rgba(6,8,8,.22)", 0.0016);
+    stitch(ctx, points, own.dark, 0.0012, [0.0028, 0.0014]);
+    stitch(ctx, points.map(([x, y]) => [x, y + 0.0004]), own[`stitch${tone}`], 0.0008, [0.0026, 0.0016]);
+  });
+  for (const { name, edges } of job.edges) {
+    onPiece(ctx, job, scale, name, () => {
+      const shadow = (points, width, alpha, blur) => {
+        ctx.filter = `blur(${blur * scale}px)`;
+        line(ctx, points, `rgba(6,6,6,${alpha})`, width);
+        ctx.filter = "none";
+      };
+      for (const [edge, points] of Object.entries(edges)) if (/^(arm|cap|neck)/.test(edge)) shadow(points, 0.003, 0.55, 0.0006);
+      ctx.save();
+      ctx.scale(turned(name), 1);
+      if (name.startsWith("front")) {
+        // The loose flap and the pocket edge throw a soft shadow on the panel under them.
+        shadow(marks.yoke.map(([x, y]) => [x, y - 0.005]), 0.009, 0.5, 0.0035);
+        shadow(marks.yoke.map(([x, y]) => [x, y - 0.001]), 0.002, 0.8, 0.0005);
+        shadow(marks.pocket.map(([x, y]) => [x - 0.005, y]), 0.009, 0.42, 0.0035);
+        shadow(marks.pocket.map(([x, y]) => [x - 0.0006, y]), 0.0013, 0.6, 0.0004);
+        shadow(marks.cream, 0.0009, 0.35, 0.0004);
+        // The small dark tacks that hold the flap at the armhole.
+        line(ctx, [[0.289, marks.yoke[2][1] - 0.008], [0.3, marks.yoke[2][1] - 0.009]], "#141615", 0.0046);
+      }
+      if (name === "back") {
+        shadow(marks.yokeBack.map(([x, y]) => [x, y - 0.005]), 0.009, 0.5, 0.0035);
+        shadow(marks.yokeBack.map(([x, y]) => [x, y - 0.001]), 0.002, 0.8, 0.0005);
+        for (const flip of [1, -1]) shadow(marks.creamBack.map(([x, y]) => [x * flip, y]), 0.0014, 0.4, 0.0004);
+      }
+      if (edges.zip) {
+        const at = edges.zip.map((p) => p[1]);
+        const [low, high] = [Math.min(...at), Math.max(...at)];
+        shadow([[0.0086, low], [0.0086, high]], 0.0018, 0.55, 0.0004);
+        line(ctx, [[0.0012, low], [0.0012, high]], "rgba(28,18,16,.85)", 0.0034);
+        for (let y = low; y < high; y += 0.0026) line(ctx, [[0, y], [0.0024, y]], "rgba(150,122,112,.9)", 0.0012);
+      }
+      ctx.restore();
+      if (name.startsWith("sleeve")) for (const seam of [marks.bandTop, marks.bandBottom]) shadow(seam, 0.0014, 0.4, 0.0004);
+      for (const cord of cordsOf(job, name)) {
+        ctx.save();
+        if (name.startsWith("front")) ctx.scale(turned(name), 1);
+        shadow(cord, 0.0078, 0.55, 0.0011);
+        line(ctx, cord, own.cord, 0.0038);
+        line(ctx, cord.map(([x, y]) => [x + 0.0005, y + 0.0005]), "rgba(255,250,236,.28)", 0.0011);
+        ctx.restore();
+      }
+    });
+  }
+}
+
+/** Two gunmetal sliders: one halfway up the collar, one at the hem. */
+function shellPulls(ctx, job, scale, mask) {
+  const { slider, bandSlider } = job.marks;
+  const [plate, slot, rim] = SHELLS[job.slug].metal;
+  for (const [piece, [[, low], [, high]]] of [["collarL", slider], ["collarR", slider], ["bandL", bandSlider], ["bandR", bandSlider]]) {
+    onPiece(ctx, job, scale, piece, () => {
+      ctx.scale(turned(piece), 1);
+      ctx.fillStyle = mask ? "#000" : plate;
+      ctx.fillRect(0, low - 0.001, 0.0059, high - low + 0.002);
+      if (mask) return;
+      line(ctx, [[0.0005, low + 0.003], [0.0005, high - 0.004]], slot, 0.0018);
+      line(ctx, [[0.0055, low], [0.0055, high]], rim, 0.0009);
+    });
+  }
+}
+
 // ---------------------------------------------------------------- putting it together
 
 const base64 = async (canvas, quality) => {
@@ -1580,6 +1833,7 @@ export default async function paint() {
   const jeans = DENIM[job.slug];
   const fleece = FLEECE[job.slug];
   const tee = TEES[job.slug];
+  const shell = SHELLS[job.slug];
   const [W, H] = [w * 2, h * 2];
   const scale = W / job.sheet.width;
   const enlarge = (data) => {
@@ -1595,7 +1849,7 @@ export default async function paint() {
   const [reliefCanvas, relief] = canvasOf(W, H);
   relief.fillStyle = "#808080";
   relief.fillRect(0, 0, W, H);
-  (jeans ? jeans.relief : fleece ? hoodieRelief : tee ? teeRelief : shirtRelief)(relief, job, scale);
+  (jeans ? jeans.relief : fleece ? hoodieRelief : shell ? shellRelief : tee ? teeRelief : shirtRelief)(relief, job, scale);
   const [, soft] = canvasOf(W, H);
   soft.filter = "blur(1px)";
   soft.drawImage(reliefCanvas, 0, 0);
@@ -1618,7 +1872,13 @@ export default async function paint() {
     teePanels(panelCtx, job, scale);
     white = panelCtx.getImageData(0, 0, W, H).data;
   }
-  const plain = jeans || fleece || tee;
+  let cloth;
+  if (shell) {
+    const [, panelCtx] = canvasOf(W, H);
+    shellPanels(panelCtx, job, scale);
+    cloth = panelCtx.getImageData(0, 0, W, H).data;
+  }
+  const plain = jeans || fleece || tee || shell;
   const silver = plain ? undefined : printLayer(job, scale, W, H, "silver");
   const flame = plain ? undefined : printLayer(job, scale, W, H, "flame");
 
@@ -1666,6 +1926,34 @@ export default async function paint() {
     rough[i] = 0.93;
   };
 
+  /** One layer of crinkles about `size` metres apart: flat little facets with bent edges, stretched one way. Zero to one. */
+  const facets = (x, y, size, turn) => {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const [u, v] = [(x * c + y * s) / size, ((y * c - x * s) / size) * 0.45];
+    const bent = noise(u * 0.6 + 11, v * 0.6) * 1.5;
+    const way = (noise(u + bent, v + bent * 0.6) * 1.5 + noise(u * 0.5 + 40, v * 0.5) * 0.9) % 1;
+    return 1 - Math.abs(way * 2 - 1);
+  };
+  /** Papery crinkles in metres: big soft ones, then smaller sharp ones on top. */
+  const crumple = (x, y) => {
+    const busy = 0.45 + 1.1 * cloudy(x * 7 + 3, y * 7);
+    // Soft patches for the big shapes: long sharp lines at this size read as the veins of leather.
+    const soft = noise(x * 62 + y * 20, y * 44 - x * 14) * 0.0013 + noise(x * 120 + 9, y * 95 + x * 30) * 0.0007;
+    return (soft + facets(x + 2, y + 1, 0.0095, -0.7) * 0.00042 + facets(x + 5, y, 0.0052, 1.3) * 0.0002) * busy;
+  };
+  /** Thin woven polyester: a fine plain weave of smooth yarn, scrunched into small papery crinkles. Only a faint shine, so it never reads as leather. */
+  const poplin = (i, o, mx, my, { seam, crease, open, dip }) => {
+    const here = crumple(mx, my);
+    // The side of each crinkle that faces up is lighter, as in the close-up photos.
+    const facing = Math.max(-1, Math.min(1, (here - crumple(mx + 0.0006, my - 0.0016)) / 0.00032));
+    const yarn = (noise(mx * 1150, my * 150) + noise(mx * 150 + 4, my * 1150) - 1) * 0.7 + (next() - 0.5) * 0.5;
+    const lit = 1 + facing * 0.03 + yarn * 0.12;
+    const shade = mix(0.46, 1, open) * (1 - 0.46 * ease(0.04, 0.75, dip)) ;
+    for (let k = 0; k < 3; k++) image.data[o + k] = (cloth[o + 3] ? cloth[o + k] : shell.green[k]) * lit * shade;
+    height[i] = seam * 1.5 + crease * 0.35 + here + yarn * 0.0001;
+    rough[i] = 0.72;
+  };
+
   /** Hard-washed rigid denim: diagonal twill, thick and thin yarns both ways, and fades that break up into speckle. */
   const stonewash = (i, o, mx, my, { seam, crease, ridge, shade, dip }) => {
     const rib = Math.sin(((mx + my * 0.62) / (jeans.twill ?? 0.0037)) * Math.PI * 2 + noise(mx * 260, my * 260) * (jeans.twill ? 1.1 : 2.2));
@@ -1710,6 +1998,8 @@ export default async function paint() {
         const crease = creases(mx, my, 13, 9);
         if (jeans.canvas) duck(i, o, mx, my, { seam, crease, open, dip });
         else stonewash(i, o, mx, my, { seam, crease, ridge, shade, dip });
+      } else if (shell) {
+        poplin(i, o, mx, my, { seam, crease: creases(mx, my, 19, 13), ridge, open, dip });
       } else if (tee) {
         (tee.suede ? suede : jersey)(i, o, mx, my, { seam, crease: creases(mx, my, tee.suede ? 8 : 11, tee.suede ? 8 : 11), ridge, open, dip });
       } else if (fleece) {
@@ -1785,7 +2075,7 @@ export default async function paint() {
     }
   }
   ctx.putImageData(image, 0, 0);
-  (jeans ? jeans.thread : fleece ? hoodieThread : tee ? teeThread : shirtThread)(ctx, job, scale);
+  (jeans ? jeans.thread : fleece ? hoodieThread : shell ? shellThread : tee ? teeThread : shirtThread)(ctx, job, scale);
   if (job.marks?.slit) rips(ctx, job, scale);
   let metal;
   if (job.studs) {
@@ -1826,10 +2116,11 @@ export default async function paint() {
       ctx.filter = "none";
     }
   }
-  if (fleece) {
-    zipPulls(ctx, job, scale);
+  if (fleece || shell) {
+    const pulls = shell ? shellPulls : zipPulls;
+    pulls(ctx, job, scale);
     const [, pullCtx] = canvasOf(W, H);
-    zipPulls(pullCtx, job, scale, true);
+    pulls(pullCtx, job, scale, true);
     metal = pullCtx.getImageData(0, 0, W, H).data;
   }
 
@@ -1865,5 +2156,5 @@ export default async function paint() {
   const [smallCanvas, small] = canvasOf(w, h);
   small.imageSmoothingQuality = "high";
   small.drawImage(surfaceCanvas, 0, 0, w, h);
-  return { colour: await base64(canvas, jeans?.print || jeans?.canvas || fleece?.brushed || tee ? 0.9 : 0.8), normal: await base64(normalCanvas, jeans?.twill || jeans?.canvas || fleece?.brushed || tee ? 0.82 : 0.72), surface: await base64(smallCanvas, 0.8) };
+  return { colour: await base64(canvas, jeans?.print || jeans?.canvas || fleece?.brushed || tee || shell ? 0.9 : 0.8), normal: await base64(normalCanvas, jeans?.twill || jeans?.canvas || fleece?.brushed || tee || shell ? 0.82 : 0.72), surface: await base64(smallCanvas, 0.8) };
 }

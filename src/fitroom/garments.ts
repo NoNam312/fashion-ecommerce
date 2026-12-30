@@ -1,7 +1,7 @@
 import { Group, Material, Mesh, Skeleton, SkinnedMesh, Texture, Vector4, type Bone, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Garment } from "@/lib/garments";
-import type { Slot, SlotStatus } from "@/store/outfit";
+import { sharesLayer, type Slot, type SlotStatus } from "@/store/outfit";
 import { UNCOVERED, loosen, type Springs } from "./idle/springs";
 import type { Region } from "./skeleton";
 
@@ -72,11 +72,13 @@ type Options = {
   load?: LoadModel;
 };
 
+type Worn = { garment: Garment; model: Group };
+
 /** Loads garments and swaps them. The old one stays on until the new one is completely ready. */
 export class Wardrobe {
   private cache = new Map<string, Promise<Group>>();
-  private worn = new Map<Slot, { garment: Garment; model: Group }>();
-  private wanted = new Map<Slot, string | undefined>();
+  private worn = new Map<Slot, Worn>();
+  private wanted = new Map<Slot, Garment | undefined>();
   /** Goes up on dispose, so loads that finish afterwards are thrown away. */
   private life = 0;
 
@@ -85,21 +87,29 @@ export class Wardrobe {
   /** Resolves once this change has finished, failed, or been replaced by a newer one. Never rejects. */
   async wear(slot: Slot, garment: Garment | undefined): Promise<void> {
     const { onStatus } = this.options;
-    if (this.wanted.has(slot) && this.wanted.get(slot) === garment?.slug) return;
-    this.wanted.set(slot, garment?.slug);
+    if (this.wanted.has(slot) && this.wanted.get(slot)?.slug === garment?.slug) return;
+    this.wanted.set(slot, garment);
     const life = this.life;
-    const current = () => this.life === life && this.wanted.get(slot) === garment?.slug;
+    const current = () => this.life === life && this.wanted.get(slot)?.slug === garment?.slug;
 
     if (!garment) {
-      this.put(slot, undefined);
       onStatus?.(slot, undefined);
+      const other = sharesLayer(slot);
+      if (other) {
+        // Swapping a shirt for a hoodie empties one slot as it fills the other, in either order. Let both arrive,
+        // then leave this one on until the other has loaded and takes its place.
+        await Promise.resolve();
+        if (!current() || this.wanted.get(other)) return;
+      }
+      this.put(slot, undefined);
       return;
     }
     onStatus?.(slot, "loading");
     try {
-      const model = await this.fetch(garment);
+      const { undershirt } = garment;
+      const [model, under] = await Promise.all([this.fetch(garment), undershirt && this.fetch(undershirt)]);
       if (!current()) return;
-      this.put(slot, { garment, model });
+      this.put(slot, { garment, model }, undershirt && under && { garment: undershirt, model: under });
       onStatus?.(slot, "worn");
     } catch (error) {
       if (!current()) return;
@@ -121,14 +131,15 @@ export class Wardrobe {
   }
 
   /** Swaps in one step between frames, so there is never a frame with nothing on. */
-  private put(slot: Slot, next: { garment: Garment; model: Group } | undefined) {
-    this.worn.get(slot)?.model.removeFromParent();
-    if (next) {
-      this.options.body.add(next.model);
-      this.worn.set(slot, next);
-    } else {
-      this.worn.delete(slot);
+  private put(slot: Slot, next: Worn | undefined, undershirt?: Worn) {
+    for (const old of [slot, sharesLayer(slot)]) {
+      if (!old) continue;
+      this.worn.get(old)?.model.removeFromParent();
+      this.worn.delete(old);
     }
+    if (undershirt) this.worn.set("top", undershirt);
+    if (next) this.worn.set(slot, next);
+    for (const item of [undershirt, next]) if (item) this.options.body.add(item.model);
     if (this.options.springs) {
       const { top, bottom } = this.options.springs;
       const outer = this.worn.get("outer");
@@ -136,7 +147,7 @@ export class Wardrobe {
       bottom.cover.value = Math.min(UNCOVERED, ...hems);
       // Under a closed outer layer only the top's collar shows, and whatever hangs out below.
       const { hem = 0, ring } = (outer?.model.userData ?? {}) as { hem?: number; ring?: Vector4 };
-      const white = Boolean(outer?.garment.whiteUndershirt);
+      const white = Boolean(outer?.garment.undershirt);
       top.tuck.value.set(outer?.garment.closed ?? 0, hem + TUCKED, white ? 1 : 0);
       if (ring) top.grip.value.copy(ring).sub(INSIDE);
     }
@@ -171,7 +182,9 @@ export class Wardrobe {
   }
 
   private trim() {
-    const inUse = new Set([...[...this.worn.values()].map(({ garment }) => garment.slug), ...this.wanted.values()]);
+    const inUse = new Set<string | undefined>();
+    for (const { garment } of this.worn.values()) inUse.add(garment.slug);
+    for (const garment of this.wanted.values()) inUse.add(garment?.slug).add(garment?.undershirt?.slug);
     for (const [slug, model] of this.cache) {
       if (this.cache.size <= KEEP) return;
       if (inUse.has(slug)) continue;
