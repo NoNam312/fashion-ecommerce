@@ -94,7 +94,7 @@ const MOVES: Partial<Record<Slot, Move>> = {
 const FOOT = { back: 0.09, up: 0.016, out: 0.15, toes: 0.16 };
 
 /** An elbow only hinges forwards. The arms rest at 45 degrees, so the hinge is at 45 degrees too. */
-const hinge = (way: number, angle: number) => new Quaternion().setFromAxisAngle(new Vector3(-Math.SQRT1_2, -way * Math.SQRT1_2, 0), angle);
+export const hinge = (way: number, angle: number) => new Quaternion().setFromAxisAngle(new Vector3(-Math.SQRT1_2, -way * Math.SQRT1_2, 0), angle);
 
 const POSED = [
   ...["hips", "spine", "chest", "neck"],
@@ -211,8 +211,9 @@ export class Reactions {
       add(`shoulder_${name}`, "y", way * pose.back);
       add(`upper_arm_${name}`, "z", way * (pose.out + 0.14 * near));
       add(`upper_arm_${name}`, "y", -way * 0.3 * near);
-      add(`upper_arm_${name}`, "x", -pose.forward - 0.12 * near);
-      bone(`forearm_${name}`).quaternion.premultiply(hinge(way, pose.bend + 1.1 * near));
+      // Mostly from the shoulder, which takes the sleeve along. A sharp elbow brings the forearm up through the edge of a short sleeve.
+      add(`upper_arm_${name}`, "x", -pose.forward - 0.3 * near);
+      bone(`forearm_${name}`).quaternion.premultiply(hinge(way, pose.bend + 0.5 * near));
       add(`hand_${name}`, "x", 0.15 * near);
     }
   }

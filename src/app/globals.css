@@ -413,21 +413,23 @@ body {
 }
 
 /*
- * Entrance. The letters rise from the ground line one after another, then the character arrives (arrival.ts).
+ * Entrance. The letters rise from the ground line one after another as the character walks in (arrival.ts).
+ * They wait for it, but no longer than --wait: `startName` in FitRoomStage.tsx starts them the moment it is ready.
  * The name needs no JavaScript. With reduced motion everything is simply there.
  */
 @media (prefers-reduced-motion: no-preference) {
   .opening-word {
+    --wait: 3.5s;
     /* The clean edge is just under the baseline, so it needs changing if the name ever has a g, p or y. */
     clip-path: inset(-0.3em -0.3em 0.135em -0.1em);
   }
 
   .opening-letter {
-    animation: letter-rise 1.15s cubic-bezier(0.16, 1, 0.3, 1) calc(0.1s + var(--i) * 0.055s) backwards;
+    animation: letter-rise 1.15s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--wait) + var(--i) * 0.055s) backwards;
   }
 
   .opening-small {
-    animation: fade-in 0.8s ease-out 1s backwards;
+    animation: fade-in 0.6s ease-out 0.1s backwards;
   }
 
   /* The still image steps in if the 3D is this late, and hides itself again once the 3D is ready. */
@@ -444,6 +446,10 @@ body {
   }
 
   @media (scripting: none) {
+    .opening-word {
+      --wait: 0.1s;
+    }
+
     .opening-still {
       animation-delay: 0.4s;
     }

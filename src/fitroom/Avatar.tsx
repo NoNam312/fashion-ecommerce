@@ -1,19 +1,24 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
-import { AnimationMixer, MathUtils, Vector3 } from "three";
+import { useEffect, useMemo, useRef } from "react";
+import { AnimationMixer, MathUtils, Vector3, type Texture } from "three";
 import { breathAt, createBaseIdle } from "./idle/base";
 import { Gaze, anglesTowards, type Angles } from "./idle/gaze";
 import { Springs } from "./idle/springs";
 import type { Garment } from "@/lib/garments";
 import { SLOTS, useOutfit, type Outfit } from "@/store/outfit";
+import type { Arrival } from "./arrival";
 import { Wardrobe } from "./garments";
 import type { Finish } from "./helmet";
+import { pushHem, readPush, type Push } from "./hemPush";
 import { Reactions } from "./reactions";
+import { Ready } from "./ready";
+import { blankReflections, loadReflections } from "./reflections";
 import { createStandIn } from "./standIn";
 import { createStudio } from "./studio";
 import type { Turn } from "./turn";
+import type { Walk } from "./walk";
 
 /** How far in front of the face the cursor is imagined to be, in metres. */
 const CURSOR_DISTANCE = 0.9;
@@ -27,13 +32,14 @@ type Props = {
   reducedMotion: boolean;
   finish: Finish;
   garments: readonly Garment[];
+  arrival: Arrival;
   turn: Turn;
   /** Called once the first outfit is on, or has failed to load. */
   onDressed: () => void;
 };
 
-/** Owns the rig and the single per-frame update: mixer, then reactions, turn, gaze and springs. */
-export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Props) {
+/** Owns the rig and the single per-frame update: mixer, then the walk in, reactions, turn, gaze and springs. */
+export function Avatar({ reducedMotion, finish, garments, arrival, turn, onDressed }: Props) {
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
   const renderer = useThree((state) => state.gl);
@@ -51,38 +57,53 @@ export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Pro
       gaze: new Gaze(figure.bones),
       springs: new Springs(figure.bones),
       reactions: new Reactions(),
+      push: { value: { x: 0, y: 0 } } as Push,
       /** The way to the cursor. Without one, a little to the side, because it never stares dead ahead. */
       cursor: { yaw: 0.2, pitch: 0.03 } as Angles,
     };
   }, [finish]);
 
-  useEffect(() => {
-    const studio = createStudio(renderer);
-    rig.figure.helmet.setReflections(studio.texture);
-    // Lights everything else softly from all round. The helmet keeps its own, full-strength copy.
-    get().scene.environment = studio.texture;
-    return () => {
-      rig.figure.helmet.setReflections(null);
-      get().scene.environment = null;
-      studio.dispose();
-    };
-  }, [rig, renderer, get]);
+  /** The walk that last posed the figure, which has to be undone even after it has finished. */
+  const walk = useRef<Walk>(undefined);
 
   useEffect(() => {
+    let gone = false;
+    const reflect = (texture: Texture | null) => {
+      rig.figure.helmet.setReflections(texture);
+      // Lights everything else softly from all round. The helmet keeps its own, full-strength copy.
+      get().scene.environment = texture;
+    };
+    // Stands in until they have loaded, so materials can be prepared straight away.
+    reflect(blankReflections());
+    let reflections: { texture: Texture; dispose: () => void } | undefined;
+    const reflected = loadReflections()
+      // Drawing them here gives the same picture, but holds up the page.
+      .catch(() => createStudio(renderer))
+      .then((loaded) => {
+        reflections = loaded;
+        if (gone) loaded.dispose();
+        else reflect(loaded.texture);
+      });
+    const ready = new Ready(renderer, camera, scene);
+
     const wardrobe = new Wardrobe({
       bones: rig.figure.bones,
       body: rig.figure.group,
       setHidden: rig.figure.setHidden,
       springs: rig.springs,
       onStatus: useOutfit.getState().setStatus,
-      prepare: (model) => renderer.compileAsync(model, camera, scene),
+      prepare: (model) => {
+        pushHem(model, rig.push);
+        return ready.prepare(model);
+      },
     });
     const dress = (outfit: Outfit) =>
       Promise.all(SLOTS.map((slot) => wardrobe.wear(slot, garments.find((garment) => garment.slug === outfit[slot]))));
 
-    let gone = false;
     let dressed = false;
-    void dress(useOutfit.getState().outfit).then(() => {
+    // The character and the room, while the clothes load.
+    const prepared = ready.prepare(scene).catch(() => {});
+    void Promise.all([dress(useOutfit.getState().outfit), prepared, reflected]).then(() => {
       if (gone) return;
       dressed = true;
       onDressed();
@@ -90,7 +111,7 @@ export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Pro
     const stop = useOutfit.subscribe((state, before) => {
       // React as the piece appears, not when it is chosen: it may still have to load.
       const on = SLOTS.find((slot) => state.status[slot] === "worn" && before.status[slot] === "loading");
-      if (dressed && on) rig.reactions.play(on, !turn.turning);
+      if (dressed && on) rig.reactions.play(on, !turn.turning && !arrival.walk);
       if (state.outfit === before.outfit) return;
       turn.hold(SETTLE_SECONDS);
       void dress(state.outfit);
@@ -99,8 +120,11 @@ export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Pro
       gone = true;
       stop();
       wardrobe.dispose();
+      ready.dispose();
+      reflect(null);
+      reflections?.dispose();
     };
-  }, [rig, garments, turn, onDressed, renderer, camera, scene]);
+  }, [rig, garments, arrival, turn, onDressed, renderer, camera, scene, get]);
 
   useEffect(
     () => () => {
@@ -144,30 +168,40 @@ export function Avatar({ reducedMotion, finish, garments, turn, onDressed }: Pro
       // It can't see a cursor behind its back.
       const seen = MathUtils.smoothstep(Math.cos(turn.heading), -0.3, 0.4);
       Object.assign(rig.cursor, { yaw: yaw * seen, pitch: pitch * seen });
-      if (turn.attention === 1 && !rig.reactions.playing) rig.gaze.lookAt(rig.cursor);
+      if (turn.attention === 1 && !arrival.walk && !rig.reactions.playing) rig.gaze.lookAt(rig.cursor);
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => window.removeEventListener("pointermove", onMove);
-  }, [rig, turn, camera, canvas, reducedMotion]);
+  }, [rig, arrival, turn, camera, canvas, reducedMotion]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, LONGEST_STEP);
     rig.gaze.undo();
     turn.undo(rig.figure.bones);
     rig.reactions.undo();
-    if (rig.reactions.playing || Object.values(useOutfit.getState().status).includes("loading")) turn.hold(SETTLE_SECONDS);
+    walk.current?.undo(rig.figure.bones);
+    walk.current = arrival.walk;
+    if (walk.current || rig.reactions.playing || Object.values(useOutfit.getState().status).includes("loading")) turn.hold(SETTLE_SECONDS);
     rig.mixer.update(dt);
+    walk.current?.pose(rig.figure.bones, arrival.time);
     rig.reactions.apply(rig.figure.bones, dt, reducedMotion);
     turn.apply(rig.figure.group, rig.figure.bones, dt, reducedMotion);
-    if (turn.attention < 1 || rig.reactions.playing) {
+    if (turn.attention < 1 || walk.current || rig.reactions.playing) {
       const { yaw, pitch } = turn.look;
       const look = {
         yaw: MathUtils.lerp(yaw, rig.cursor.yaw, turn.attention),
         pitch: MathUtils.lerp(pitch, rig.cursor.pitch, turn.attention),
       };
+      if (walk.current) {
+        const hold = walk.current.hold(arrival.time);
+        const way = walk.current.look(arrival.time);
+        look.yaw = MathUtils.lerp(look.yaw, way.yaw, hold);
+        look.pitch = MathUtils.lerp(look.pitch, way.pitch, hold);
+      }
       rig.gaze.lookAt(rig.reactions.steer(look));
     }
     if (!reducedMotion) rig.gaze.apply(rig.figure.group, dt);
+    readPush(rig.push, rig.figure.bones);
     const breath = breathAt((reducedMotion ? rig.still : rig.full).time);
     rig.springs.update(rig.figure.group, breath, dt, reducedMotion);
   });

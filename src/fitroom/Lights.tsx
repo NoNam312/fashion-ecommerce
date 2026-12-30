@@ -44,8 +44,19 @@ function ContactShadows({ strength, arrival, turn }: { strength: number; arrival
   const shoes = useRef<(Group | null)[]>([]);
   const patches = useRef<(MeshBasicMaterial | null)[]>([]);
   useFrame(() => {
-    turn.feet.forEach(({ angle, lift }, i) => {
-      if (shoes.current[i]) shoes.current[i].rotation.y = arrival.turn + angle;
+    turn.feet.forEach((standing, i) => {
+      const { side } = standing;
+      const step = arrival.walk?.foot(side, arrival.time);
+      const { lift } = step ?? standing;
+      const angle = step?.angle ?? arrival.turn + standing.angle;
+      const shoe = shoes.current[i];
+      if (shoe) {
+        shoe.rotation.y = angle;
+        // The patch sits beside the middle of its group, where the foot is when it stands.
+        const beside = jointAt(`foot_${side}`)[0];
+        if (step) shoe.position.set(step.x - arrival.x - beside * Math.cos(angle), 0, step.z - arrival.z + beside * Math.sin(angle));
+        else shoe.position.set(0, 0, 0);
+      }
       if (patches.current[i]) patches.current[i].opacity = strength * Math.max(0.25, 1 - lift * 50);
     });
   });

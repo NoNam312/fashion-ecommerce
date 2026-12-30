@@ -26,14 +26,14 @@ const WARM_UP = 3;
 
 /**
  * Hands over from the still image once the first outfit is on and drawn. If the still image is already
- * showing (a slow connection, or reduced motion), the character is simply there. Otherwise it makes its entrance.
+ * showing (a slow connection), or with reduced motion, the character is simply there. Otherwise it walks in.
  */
-function FirstFrames({ arrival, onReady }: { arrival: Arrival } & Pick<Props, "onReady">) {
+function FirstFrames({ arrival, reducedMotion, onReady }: { arrival: Arrival; reducedMotion: boolean } & Pick<Props, "onReady">) {
   const drawn = useRef(0);
   useFrame(({ gl }) => {
     if (++drawn.current !== WARM_UP) return;
     const still = gl.domElement.closest("[data-stage]")?.querySelector("[data-figure] img");
-    arrival.begin(!!still && Number(getComputedStyle(still).opacity) > 0);
+    arrival.begin(reducedMotion || (!!still && Number(getComputedStyle(still).opacity) > 0));
     requestAnimationFrame(onReady);
   });
   return null;
@@ -44,10 +44,11 @@ function Stage({ arrival, lights, children }: { arrival: Arrival; lights: ReactN
   const place = useRef<Group>(null);
   const turn = useRef<Group>(null);
   useFrame((_, delta) => {
+    // The avatar has just posed for this moment, so put it in place before moving on.
+    place.current!.position.set(arrival.x, 0, arrival.z);
+    turn.current!.rotation.y = arrival.turn;
     // A slow frame plays slowly instead of jumping ahead.
     arrival.step(Math.min(delta, 1 / 30));
-    place.current!.position.x = arrival.x;
-    turn.current!.rotation.y = arrival.turn;
   });
   return (
     <group ref={place}>
@@ -114,9 +115,9 @@ function Framing({ arrival, reducedMotion, beside }: { arrival: Arrival; reduced
     if (!opening || !listing || !size.width) return;
     boxes.current = [opening, listing];
     shown.current = -1;
-    // Half the figure's width past the right edge. The figure is about 2.17 m from top to bottom of the box.
+    // Just past the right edge. The figure is about 2.17 m from top to bottom of the box.
     const first = beside ? listing : opening;
-    arrival.startFrom(((size.width - (first.left + first.width / 2)) / first.height) * 2.17 + 0.5);
+    arrival.startFrom(((size.width - (first.left + first.width / 2)) / first.height) * 2.17 + 0.38);
     frame();
     invalidate();
   }, [get, size, arrival, frame, beside]);
@@ -144,13 +145,16 @@ export default function Scene({ garments, beside, onReady, onLost }: Props) {
   return (
     <div ref={frame} className="size-full">
       <Canvas
-        frameloop={running ? "always" : "never"}
+        // Nothing is drawn until everything is ready. Drawing sooner makes the page prepare each material one at a time.
+        frameloop={running && dressed ? "always" : "never"}
         dpr={[1, maxPixelRatio]}
         shadows="percentage"
         gl={{ alpha: true, antialias: true }}
         camera={{ manual: true, fov: 28, near: 0.1, far: 20, position: [0, 1.05, 4.35] }}
         onCreated={({ camera, gl, invalidate }) => {
           camera.lookAt(0, 0.88, 0);
+          // Asking for errors makes the page wait for the graphics card.
+          gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
           gl.domElement.addEventListener("webglcontextlost", onLost);
           gl.domElement.addEventListener("webglcontextrestored", () => {
             invalidate();
@@ -160,11 +164,11 @@ export default function Scene({ garments, beside, onReady, onLost }: Props) {
       >
         <Framing arrival={arrival} reducedMotion={reducedMotion} beside={beside} />
         <Stage arrival={arrival} lights={<Lights detail={maxPixelRatio === 2 ? 2048 : 1024} arrival={arrival} turn={turn} />}>
-          <Avatar reducedMotion={reducedMotion} finish={finish} garments={garments} turn={turn} onDressed={onDressed} />
+          <Avatar reducedMotion={reducedMotion} finish={finish} garments={garments} arrival={arrival} turn={turn} onDressed={onDressed} />
         </Stage>
-        <Resume running={running} />
+        <Resume running={running && dressed} />
         <Room arrival={arrival} />
-        {dressed && <FirstFrames arrival={arrival} onReady={onReady} />}
+        {dressed && <FirstFrames arrival={arrival} reducedMotion={reducedMotion} onReady={onReady} />}
       </Canvas>
     </div>
   );

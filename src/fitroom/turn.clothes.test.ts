@@ -10,6 +10,8 @@ import { Springs, loosen, swayed, type Sway } from "./idle/springs";
 import { createStandIn } from "./standIn";
 import { Reactions } from "./reactions";
 import { Turn } from "./turn";
+import { pushed, readPush, type Push } from "./hemPush";
+import { Walk } from "./walk";
 
 const FRAME = 1 / 60;
 const SLICES = 60;
@@ -27,14 +29,15 @@ async function read(url: string) {
   return (await new GLTFLoader().parseAsync(buffer, "")).scene;
 }
 
-type Worn = { mesh: SkinnedMesh; sway: Sway; vertices: number[] };
+type Worn = { mesh: SkinnedMesh; sway: Sway; vertices: number[]; push?: Push };
 
 /** Where each vertex ends up on screen: skinned, then moved by the springs. */
-function* placed({ mesh, sway, vertices }: Worn) {
+function* placed({ mesh, sway, vertices, push }: Worn) {
   const { position, loose } = mesh.geometry.attributes as Record<string, BufferAttribute>;
   const at = new Vector3();
   for (const i of vertices) {
     mesh.applyBoneTransform(i, at.fromBufferAttribute(position!, i));
+    if (push) pushed(at, new Vector3().fromBufferAttribute(position!, i), loose!.getX(i), push);
     yield swayed(at, loose!, i, sway);
   }
 }
@@ -46,10 +49,21 @@ function pokes(top: Worn, trousers: Worn, middle: Vector3) {
   const out = (at: Vector3) => Math.hypot(at.x - middle.x, at.z - middle.z);
   const width = new Array<number>(SLICES).fill(0);
   const hem = new Array<number>(SLICES).fill(Infinity);
-  for (const at of placed(top)) {
-    const i = slice(at);
-    width[i] = Math.max(width[i]!, out(at));
-    hem[i] = Math.min(hem[i]!, at.y);
+  // Along the cloth and not only at its vertices, which can be further apart than a slice.
+  const cloth = new Map(top.vertices.map((vertex, i) => [vertex, i]));
+  const points = [...placed(top)].map((at) => at.clone());
+  const { index } = top.mesh.geometry;
+  const at = new Vector3();
+  for (let i = 0; i < index!.count; i++) {
+    const a = cloth.get(index!.getX(i));
+    const b = cloth.get(index!.getX(i % 3 === 2 ? i - 2 : i + 1));
+    if (a === undefined || b === undefined) continue;
+    for (let part = 0; part < 1; part += 0.2) {
+      at.lerpVectors(points[a]!, points[b]!, part);
+      const slot = slice(at);
+      width[slot] = Math.max(width[slot]!, out(at));
+      hem[slot] = Math.min(hem[slot]!, at.y);
+    }
   }
   let worst = -Infinity;
   for (const at of placed(trousers)) {
@@ -78,15 +92,21 @@ async function dressed(garment: Garment) {
   const springs = new Springs(bones);
   const top = await wear(group, bones, garment.modelUrl, garment.slot, garment.slot === "outer" ? springs.outer : springs.top, 0, 0.04);
   const trousers = await wear(group, bones, TEST_GARMENTS.find(({ slug }) => slug === TROUSERS)!.modelUrl, "bottom", springs.bottom, 0.65, 1.02);
+  top.push = { value: { x: 0, y: 0 } };
+  const measure = () => {
+    group.updateMatrixWorld(true);
+    readPush(top.push!, bones);
+    return pokes(top, trousers, bones.get("hips")!.position);
+  };
   const mixer = new AnimationMixer(group);
   mixer.clipAction(createBaseIdle()).play();
-  return { bones, group, springs, top, trousers, mixer };
+  return { bones, group, springs, measure, mixer };
 }
 
 it.each(tops.map((top) => [top.slug, top] as const))(
   "trousers stay inside the hem of %s while it reacts",
   async (_, garment) => {
-    const { bones, group, springs, top, trousers, mixer } = await dressed(garment);
+    const { bones, group, springs, measure, mixer } = await dressed(garment);
     const gaze = new Gaze(bones, () => 0.5);
     const reactions = new Reactions(() => 0.1);
     const found: Record<string, number> = {};
@@ -104,7 +124,7 @@ it.each(tops.map((top) => [top.slug, top] as const))(
         gaze.apply(group, FRAME);
         clock += FRAME;
         springs.update(group, breathAt(clock % IDLE_SECONDS), FRAME);
-        if (frame % 6 === 0) found[slot] = Math.max(found[slot] ?? -Infinity, pokes(top, trousers, bones.get("hips")!.position));
+        if (frame % 6 === 0) found[slot] = Math.max(found[slot] ?? -Infinity, measure());
       }
     }
     for (const slot of ["bottom", "outer", "top"]) expect(found[slot], slot).toBeLessThan(2);
@@ -115,7 +135,7 @@ it.each(tops.map((top) => [top.slug, top] as const))(
 it.each(tops.flatMap((top) => [0.5, 0.8].map((way) => [top.slug, way, top] as const)))(
   "trousers stay inside the hem of %s while it turns (%s)",
   async (_, way, garment) => {
-    const { bones, group, springs, top, trousers, mixer } = await dressed(garment);
+    const { bones, group, springs, measure, mixer } = await dressed(garment);
     const gaze = new Gaze(bones, () => 0.5);
     const turn = new Turn(() => way);
     let turned = 0;
@@ -133,14 +153,37 @@ it.each(tops.flatMap((top) => [0.5, 0.8].map((way) => [top.slug, way, top] as co
       if (turn.attention < 1) gaze.lookAt(turn.look);
       gaze.apply(group, FRAME);
       springs.update(group, breathAt((frame * FRAME) % IDLE_SECONDS), FRAME);
-      if (flick >= 0 && frame % 5 === 0) flicked = Math.max(flicked, pokes(top, trousers, bones.get("hips")!.position));
+      if (flick >= 0 && frame % 5 === 0) flicked = Math.max(flicked, measure());
       if (!turn.turning) continue;
-      if (turned++ % 6 === 0) worst = Math.max(worst, pokes(top, trousers, bones.get("hips")!.position));
+      if (turned++ % 6 === 0) worst = Math.max(worst, measure());
     }
     expect(turned).toBeGreaterThan(600);
     // Vertices are measured in slices, which is good to about a millimetre.
     expect(worst).toBeLessThan(2);
     expect(flicked).toBeLessThan(4);
+  },
+  20_000,
+);
+
+it.each(tops.map((top) => [top.slug, top] as const))(
+  "trousers stay inside the hem of %s while it walks in",
+  async (_, garment) => {
+    const { bones, group, springs, measure, mixer } = await dressed(garment);
+    let worst = -Infinity;
+    for (const distance of [0.9, 1.3]) {
+      const walk = new Walk(distance);
+      for (let time = 0; time < walk.seconds; time += FRAME) {
+        walk.undo(bones);
+        mixer.update(FRAME);
+        walk.pose(bones, time);
+        group.position.x = walk.body(time).x;
+        group.rotation.y = walk.heading(time);
+        springs.update(group, 0.5, FRAME);
+        worst = Math.max(worst, measure());
+      }
+      walk.undo(bones);
+    }
+    expect(worst).toBeLessThan(2);
   },
   20_000,
 );

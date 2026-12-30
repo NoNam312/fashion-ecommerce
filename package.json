@@ -15,6 +15,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "poster": "node scripts/poster.mjs",
+    "reflections": "node --no-warnings scripts/reflections.mjs",
     "catalogue": "node --no-warnings scripts/catalogue.ts",
     "board": "node --no-warnings scripts/board.ts",
     "models:test": "node scripts/test-garments.ts",

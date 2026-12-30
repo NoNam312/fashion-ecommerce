@@ -60,7 +60,7 @@ test("the entrance never shifts the layout or blocks the page", async ({ page })
   const held = await page.evaluate(() => {
     const letters = document.getAnimations().filter((each) => (each as CSSAnimation).animationName === "letter-rise");
     for (const each of letters) {
-      each.currentTime = 400;
+      each.currentTime = Number(each.effect!.getComputedTiming().delay) + 300;
       each.pause();
     }
     return letters.length;
@@ -72,4 +72,54 @@ test("the entrance never shifts the layout or blocks the page", async ({ page })
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live", { timeout: 20_000 });
   await page.waitForTimeout(2500);
   expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(0.01);
+});
+
+test("the graphics card prepares each material once, before the first frame", async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen = { twice: 0, late: 0 };
+    Object.assign(window, { seen });
+    const sources = new WeakMap<WebGLShader, string>();
+    const programs = new WeakMap<WebGLProgram, string>();
+    const known = new Set<string>();
+    const gl = WebGL2RenderingContext.prototype;
+    const { shaderSource, attachShader, linkProgram } = gl;
+    gl.shaderSource = function (shader, source) {
+      sources.set(shader, source);
+      shaderSource.call(this, shader, source);
+    };
+    gl.attachShader = function (program, shader) {
+      programs.set(program, (programs.get(program) ?? "") + sources.get(shader));
+      attachShader.call(this, program, shader);
+    };
+    gl.linkProgram = function (program) {
+      const source = programs.get(program)!;
+      if (known.has(source)) seen.twice++;
+      known.add(source);
+      // From here on the character is walking, and a pause would show.
+      if (document.querySelector("[data-stage=live]")) seen.late++;
+      linkProgram.call(this, program);
+    };
+  });
+  await page.goto("/");
+  await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live", { timeout: 20_000 });
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as unknown as { seen: object }).seen)).toEqual({ twice: 0, late: 0 });
+});
+
+test("the name rises as the character walks in", async ({ page }) => {
+  await page.addInitScript(() => {
+    const look = () => {
+      const letter = document.querySelector(".opening-letter")?.getAnimations()[0];
+      if (letter && document.querySelector("[data-stage=live]")) {
+        const since = Number(letter.currentTime) - Number(letter.effect!.getComputedTiming().delay);
+        Object.assign(window, { since });
+      } else requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.goto("/");
+  // Hold the wait, so a slow machine does not run out of it.
+  await page.evaluate(() => document.getAnimations().forEach((each) => (each as CSSAnimation).animationName === "letter-rise" && each.pause()));
+  await page.waitForFunction(() => "since" in window, null, { timeout: 20_000 });
+  expect(await page.evaluate(() => (window as unknown as { since: number }).since)).toBeGreaterThanOrEqual(0);
 });
