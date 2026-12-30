@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { AnimationMixer, Vector3, type Bone, type BufferAttribute, type Object3D, type SkinnedMesh } from "three";
 import { expect, it } from "vitest";
-import { TEST_GARMENTS, type Garment } from "@/lib/garments";
+import { BEHIND_THE_SCENES, COLLECTION, type Garment } from "@/lib/garments";
 import { readShape } from "../../scripts/models/glb";
 import { attachToSkeleton } from "./garments";
 import { IDLE_SECONDS, breathAt, createBaseIdle } from "./idle/base";
@@ -12,6 +12,8 @@ import { Reactions } from "./reactions";
 import { Turn } from "./turn";
 import { pushed, readPush, type Push } from "./hemPush";
 import { Walk } from "./walk";
+
+const GARMENTS = [...COLLECTION, ...BEHIND_THE_SCENES];
 
 const FRAME = 1 / 60;
 const SLICES = 60;
@@ -63,7 +65,7 @@ function pokes(top: Worn, trousers: Worn, middle: Vector3) {
   return worst * 1000;
 }
 
-const tops = TEST_GARMENTS.filter(({ slot, slug }) => (slot === "top" || slot === "outer") && !slug.startsWith("test-"));
+const tops = GARMENTS.filter(({ slot }) => slot === "top" || slot === "outer");
 
 const wear = async (group: Object3D, bones: ReadonlyMap<string, Bone>, url: string, slot: string, sway: Sway, from: number, to: number): Promise<Worn> => {
   const model = attachToSkeleton(await read(url), bones);
@@ -81,7 +83,7 @@ async function dressed(garment: Garment) {
   const { bones, group } = createStandIn();
   const springs = new Springs(bones);
   const top = await wear(group, bones, garment.modelUrl, garment.slot, garment.slot === "outer" ? springs.outer : springs.top, 0, 0.04);
-  const trousers = await wear(group, bones, TEST_GARMENTS.find(({ slug }) => slug === TROUSERS)!.modelUrl, "bottom", springs.bottom, 0.65, 1.02);
+  const trousers = await wear(group, bones, GARMENTS.find(({ slug }) => slug === TROUSERS)!.modelUrl, "bottom", springs.bottom, 0.65, 1.02);
   top.push = { value: { x: 0, y: 0 } };
   const measure = () => {
     group.updateMatrixWorld(true);

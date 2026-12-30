@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { AnimationMixer, Ray, Vector3, type SkinnedMesh } from "three";
 import { describe, expect, it } from "vitest";
-import { TEST_GARMENTS } from "@/lib/garments";
+import { BEHIND_THE_SCENES, COLLECTION } from "@/lib/garments";
 import { readShape } from "../../scripts/models/glb";
 import { attachToSkeleton } from "./garments";
 import { breathAt, createBaseIdle } from "./idle/base";
@@ -12,7 +12,9 @@ import { jointAt } from "./skeleton";
 import { createStandIn } from "./standIn";
 import { Turn } from "./turn";
 
-const of = (slot: string) => TEST_GARMENTS.filter((garment) => garment.slot === slot && !garment.slug.startsWith("test-"));
+const GARMENTS = [...COLLECTION, ...BEHIND_THE_SCENES];
+
+const of = (slot: string) => GARMENTS.filter((garment) => garment.slot === slot);
 const pairs = of("shoes").flatMap((shoe) => of("bottom").map((bottom) => ({ shoe, bottom })));
 
 describe.each(pairs)("$shoe.slug under $bottom.slug", ({ shoe, bottom }) => {

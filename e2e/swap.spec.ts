@@ -1,44 +1,43 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const status = (page: Page) => page.getByRole("status");
+const button = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name }).getByRole("button");
 
 async function open(page: Page) {
   await page.goto("/");
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live", { timeout: 20_000 });
-  await page.getByText("Test clothes", { exact: true }).click();
 }
 
-test("starts dressed and swaps with the keyboard", async ({ page }) => {
+test("starts dressed in the collection, and swaps with the keyboard, never two layers at once", async ({ page }) => {
   await open(page);
-  await expect(status(page)).toContainText("Top: wearing Tribal long sleeve.");
-  await expect(status(page)).toContainText("Bottom: wearing Faded baggy jeans.");
-  await page.getByRole("radio", { name: "Tribal long sleeve" }).focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(status(page)).toContainText("Top: wearing Test tee.");
+  const [jacket, tee] = [button(page, "Colour-block windbreaker"), button(page, "Suede star tee")];
+  await expect(jacket).toHaveText("Take off");
+  await tee.focus();
+  await page.keyboard.press("Enter");
+  await expect(tee).toHaveText("Take off");
+  await expect(jacket).toHaveText("Wear");
+  await jacket.focus();
+  await page.keyboard.press("Enter");
+  await expect(jacket).toHaveText("Take off");
+  await expect(tee).toHaveText("Wear");
 });
 
 test("quick changes end on the last choice", async ({ page }) => {
   await open(page);
-  for (const name of ["Shorts", "Faded baggy jeans", "None", "Shorts"]) {
-    await page.getByRole("group", { name: "Bottom" }).getByText(name, { exact: true }).click();
-  }
-  await expect(status(page)).toContainText("Bottom: wearing Test shorts.");
+  const cargos = button(page, "Ripped camo cargos");
+  await cargos.focus();
+  // On, off and on again, faster than the model can load.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
+  await expect(cargos).toHaveText("Take off");
 });
 
-test("a failed load says so and can be tried again", async ({ page }) => {
+test("there are no test clothes to pick", async ({ page }) => {
   await open(page);
-  await page.route("**/test-shorts.glb", (route) => route.abort());
-  await page.getByText("Shorts", { exact: true }).click();
-  await expect(status(page)).toContainText("couldn't load Test shorts");
-
-  await page.unroute("**/test-shorts.glb");
-  await page.getByText("Faded baggy jeans", { exact: true }).click();
-  await page.getByText("Shorts", { exact: true }).click();
-  await expect(status(page)).toContainText("Bottom: wearing Test shorts.");
+  await expect(page.getByText(/test clothes/i)).toHaveCount(0);
 });
 
 test("starts in true colour, and studio light can be chosen", async ({ page }) => {
   await open(page);
+  await page.getByRole("link", { name: "Pick the pieces" }).click();
   await expect(page.getByRole("radio", { name: "True colour" })).toBeChecked();
   const canvas = page.locator("canvas");
   const before = await canvas.screenshot();
@@ -47,15 +46,4 @@ test("starts in true colour, and studio light can be chosen", async ({ page }) =
   await page.waitForTimeout(300);
   expect((await canvas.screenshot()).equals(before)).toBe(false);
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live");
-});
-
-test("swaps a shirt for a hoodie and back, never both", async ({ page }) => {
-  await open(page);
-  const outer = page.getByRole("group", { name: "Outer" });
-  await outer.getByText("Faded zip hoodie", { exact: true }).click();
-  await expect(status(page)).toContainText("Outer: wearing Faded zip hoodie.");
-  await expect(status(page)).toContainText("Top: nothing on.");
-  await page.getByRole("group", { name: "Top" }).getByText("Tribal long sleeve", { exact: true }).click();
-  await expect(status(page)).toContainText("Top: wearing Tribal long sleeve.");
-  await expect(status(page)).toContainText("Outer: nothing on.");
 });

@@ -9,9 +9,13 @@ try {
   await page.goto(url);
   const stage = page.locator("[data-stage=live]");
   await stage.waitFor({ timeout: 30_000 });
-  await page.getByText("Test clothes", { exact: true }).click();
-  // Test garments must not end up in the still image.
-  for (const none of await page.getByRole("radio", { name: "None" }).all()) await none.check({ force: true });
+  // Pieces that are not on sale yet must not end up in the still image.
+  await page.getByRole("button", { name: /^Take off/ }).first().waitFor({ state: "attached" });
+  for (;;) {
+    const worn = page.locator(".listing-wear[data-worn]");
+    if ((await worn.count()) === 0) break;
+    await worn.first().evaluate((button) => button.click());
+  }
   await page.addStyleTag({
     content: `html, body { background: transparent !important; }
       body * { visibility: hidden; }

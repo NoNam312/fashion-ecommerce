@@ -133,7 +133,15 @@ export default function Scene({ garments, beside, onReady, onLost }: Props) {
   const maxPixelRatio = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
 
   const frame = useRef<HTMLDivElement>(null);
-  const running = useOnScreen(frame);
+  const onScreen = useOnScreen(frame);
+  // The character only follows the page once it is live, so someone who scrolls down early has left it behind.
+  // It has to draw its first frames anyway, or it would never catch up.
+  const [ready, setReady] = useState(false);
+  const running = onScreen || !ready;
+  const arrive = useCallback(() => {
+    setReady(true);
+    onReady();
+  }, [onReady]);
   const reducedMotion = useReducedMotion();
   useState(() => startLoading(firstModels(garments, useOutfit.getState().outfit)));
   const [arrival] = useState(() => new Arrival());
@@ -172,7 +180,7 @@ export default function Scene({ garments, beside, onReady, onLost }: Props) {
         </Stage>
         <Resume running={running && dressed} />
         <Room arrival={arrival} />
-        {dressed && <FirstFrames arrival={arrival} reducedMotion={reducedMotion} onReady={onReady} />}
+        {dressed && <FirstFrames arrival={arrival} reducedMotion={reducedMotion} onReady={arrive} />}
       </Canvas>
     </div>
   );

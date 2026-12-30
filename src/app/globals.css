@@ -238,6 +238,15 @@ body {
   visibility: hidden;
 }
 
+.listing-light {
+  margin-top: 1rem;
+}
+
+/* Nothing to light until the character is there. The space is kept, so the pieces never jump. */
+.fit-room:not(:has([data-stage="live"])) .listing-light {
+  visibility: hidden;
+}
+
 .light-choice {
   cursor: pointer;
   padding: 0.35rem 0;
@@ -356,11 +365,21 @@ body {
     padding: 0 0 6rem;
   }
 
+  /* The space is there from the start, so the pieces never jump when the character arrives. */
+  .fit-room:not(:has([data-photos-only])) .listing-stand {
+    height: var(--stand);
+  }
+
+  @media (scripting: none) {
+    .fit-room .listing-stand {
+      display: none;
+    }
+  }
+
   .fit-room:has([data-stage="live"]) .listing-stand {
     position: sticky;
     top: 0;
     z-index: 5;
-    height: var(--stand);
     border-bottom: 1px solid var(--line);
     background: var(--backdrop);
   }

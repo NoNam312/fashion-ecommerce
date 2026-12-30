@@ -18,8 +18,7 @@ pnpm dev
 | `pnpm typecheck` | TypeScript |
 | `pnpm lint` | ESLint |
 | `pnpm test` | Unit tests |
-| `pnpm e2e` | Builds with the test clothes switched on, then runs browser tests at desktop and phone sizes |
-| `pnpm models:test` | Re-creates the plain test clothes used to check swapping |
+| `pnpm e2e` | Builds with the unreleased pieces switched on, then runs browser tests at desktop and phone sizes |
 | `pnpm catalogue` | Checks the stock database in `catalogue/` and writes a page to look through it |
 | `pnpm board` | Live page at localhost:4000 for following the stock and 3D models, and approving items. This computer only |
 | `pnpm models:drape` | Cuts, sews and drapes the garments modelled from real listings (about a minute) |

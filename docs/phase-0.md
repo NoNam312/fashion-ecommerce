@@ -18,7 +18,7 @@ Parts 2 to 5 are code and use stand-in shapes, which are for development only an
 
 ## Shrinking and checking models
 
-- `pnpm models:optimise` packs each garment's shape with meshopt. Files come out about 30% smaller, with no point moved by more than about a tenth of a millimetre. Files already packed are left alone, and `models:drape` and `models:test` pack what they write.
+- `pnpm models:optimise` packs each garment's shape with meshopt. Files come out about 30% smaller, with no point moved by more than about a tenth of a millimetre. Files already packed are left alone, and `models:drape` and `models:shoes` pack what they write.
 - `pnpm models:check` passes or fails every GLB in `public/models`: file size, triangles, materials, texture size, bone names, rest pose, skin weights, and whether it was shrunk. `pnpm test` runs the same check. The limits are in `scripts/models/check.ts`.
 - Sizes stay in real metres, because the loose cloth in `springs.ts` is worked out from them. Do not switch to a tool that rescales positions.
 - Textures stay WebP. KTX2 would use less graphics memory but make the downloads bigger, so look at it again if real phones run short of memory.
@@ -26,7 +26,7 @@ Parts 2 to 5 are code and use stand-in shapes, which are for development only an
 
 ## Garments from listings, pass by pass
 
-The long sleeve (`tribal-long-sleeve`) and jeans (`faded-baggy-jeans`) follow AliExpress listings. `pnpm models:drape` cuts flat pattern pieces, sews them, drops them on the standing figure and lets the cloth settle, then exports a normal garment GLB. They stay test garments until a sample has been checked.
+The long sleeve (`tribal-long-sleeve`) and jeans (`faded-baggy-jeans`) follow AliExpress listings. `pnpm models:drape` cuts flat pattern pieces, sews them, drops them on the standing figure and lets the cloth settle, then exports a normal garment GLB. The site no longer offers these two: the sleeve is every hoodie's undershirt and the jeans are what the tops are draped over.
 
 1. **Shape and skinning**, in plain fabric: approved.
 2. **Fabric:** colour, print, stitching and surface maps painted onto the approved shapes by `scripts/drape/paint.js`: approved. The colour and normal maps are about 2048 px, over the usual 1024. To repaint without draping again, add `--redress`.

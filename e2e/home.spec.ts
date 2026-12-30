@@ -66,8 +66,8 @@ test("the entrance never shifts the layout or blocks the page", async ({ page })
     return letters.length;
   });
   expect(held).toBe(10);
-  await page.getByText("Test clothes", { exact: true }).click();
-  await expect(page.getByRole("radio", { name: "Studio" })).toBeVisible();
+  await page.getByRole("link", { name: "Pick the pieces" }).click();
+  await expect(page.getByRole("heading", { name: "The pieces" })).toBeInViewport();
   await page.evaluate(() => document.getAnimations().forEach((each) => each.play()));
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live", { timeout: 20_000 });
   await page.waitForTimeout(2500);

@@ -22,7 +22,7 @@ type OutfitStore = {
 
 /** The one source of truth for the current fit, read by both the page and the 3D scene. */
 export const useOutfit = create<OutfitStore>((set) => ({
-  outfit: { top: "tribal-long-sleeve", bottom: "faded-baggy-jeans" },
+  outfit: { outer: "colour-block-windbreaker", bottom: "zip-pocket-baggy-cargos", shoes: "plain-low-sneaker" },
   status: {},
   wear: (slot, slug) =>
     set((state) => {

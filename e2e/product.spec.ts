@@ -3,17 +3,17 @@ import { expect, test, type Page } from "@playwright/test";
 const live = (page: Page) => expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live", { timeout: 20_000 });
 
 test("a product page shows its facts, and keeps supplier details private", async ({ page, request }) => {
-  const response = await page.goto("/p/test-tee");
+  const response = await page.goto("/p/suede-star-tee");
   expect(response!.status()).toBe(200);
-  await expect(page).toHaveTitle("Test tee | Idle Season");
-  await expect(page.getByRole("heading", { level: 1, name: "Test tee" })).toBeVisible();
+  await expect(page).toHaveTitle("Suede star tee | Idle Season");
+  await expect(page.getByRole("heading", { level: 1, name: "Suede star tee" })).toBeVisible();
   await expect(page.getByText("100% cotton")).toBeAttached();
   await expect(page.getByRole("list", { name: "Photos" }).getByRole("img")).toHaveCount(2);
   const html = await response!.text();
   for (const secret of ["supplier.test", "4321", "Private note"]) expect(html).not.toContain(secret);
-  expect((await request.get("/api/listing-photo/test-tee?photo=back")).status()).toBe(200);
-  expect((await request.get("/api/listing-photo/test-tee?photo=listing")).status()).toBe(404);
-  expect((await request.get("/api/listing-photo/test-tee?photo=constructor")).status()).toBe(404);
+  expect((await request.get("/api/listing-photo/suede-star-tee?photo=back")).status()).toBe(200);
+  expect((await request.get("/api/listing-photo/suede-star-tee?photo=listing")).status()).toBe(404);
+  expect((await request.get("/api/listing-photo/suede-star-tee?photo=constructor")).status()).toBe(404);
 });
 
 test("pieces that are not approved, or do not exist, have no page", async ({ request }) => {
@@ -22,7 +22,7 @@ test("pieces that are not approved, or do not exist, have no page", async ({ req
 });
 
 test("choosing a size marks its measurements", async ({ page }) => {
-  await page.goto("/p/test-tee");
+  await page.goto("/p/suede-star-tee");
   const row = page.getByRole("row", { name: /^M/ });
   await expect(row).toContainText("104");
   await expect(row).not.toHaveAttribute("data-chosen");
@@ -34,10 +34,10 @@ test("the character wears the piece in true colour, and is not reloaded between 
   await page.goto("/");
   await live(page);
   await page.locator("canvas").evaluate((canvas) => (canvas.dataset.first = "yes"));
-  await page.getByRole("link", { name: "Test tee", exact: true }).click();
-  await expect(page).toHaveURL(/\/p\/test-tee$/);
+  await page.getByRole("link", { name: "Suede star tee", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/suede-star-tee$/);
   await expect(page.locator("canvas")).toHaveAttribute("data-first", "yes");
-  await expect(page.getByRole("button", { name: "Take off: Test tee" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take off: Suede star tee" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "True colour" })).toBeChecked();
   await expect(page.getByRole("heading", { name: "Finish the fit" })).toBeAttached();
   await page.getByRole("link", { name: "All pieces" }).click();
@@ -50,7 +50,7 @@ test("a product page works without 3D", async ({ page }) => {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
-  await page.goto("/p/test-tee");
+  await page.goto("/p/suede-star-tee");
   await expect(page.locator("[data-photos-only]")).toBeAttached();
   await expect(page.getByRole("list", { name: "Photos" }).getByRole("img").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /Wear|Take off/ })).toHaveCount(0);

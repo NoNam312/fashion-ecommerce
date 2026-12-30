@@ -140,7 +140,7 @@ Spring bones that exist only on a garment (strings, hems) are the exception: att
 - A non-zero `useFrame` priority turns off automatic rendering in React Three Fiber. Leave it at 0.
 - Skinned meshes can vanish at screen edges because of stale bounds. Set `frustumCulled = false` on avatar and garments.
 - Dispose geometry, materials and textures when a garment leaves the cache. Keep about the last 8.
-- Test garments (`public/models/test/`) show only in development and browser tests, never in a normal production build.
+- Models in `public/models/test/` are not on sale yet: they show only in development and browser tests, never in a normal production build. The character wears and offers only approved pieces (`COLLECTION` in `src/lib/garments.ts`).
 - A garment must overlap the edges of every region it hides, or a gap shows. Check from the back and sides as well as the front.
 - Load the new garment fully before removing the old one. The character is never undressed mid-swap.
 

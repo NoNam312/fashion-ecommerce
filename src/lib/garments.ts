@@ -27,20 +27,8 @@ const TRIBAL_LONG_SLEEVE: Garment = {
   hides: ["torso", "upper_arms", "forearms"],
 };
 
-/**
- * Garments for checking the swap. Not products: the page only offers them in development and in browser tests.
- * The tee and shorts are plain shapes (`pnpm models:test`). The rest follow real listings
- * (`pnpm models:drape`, `pnpm models:shoes`) but still need a sample to check against. Remove once real garments exist (Phase 0, Part 7).
- */
-export const TEST_GARMENTS: readonly Garment[] = [
-  {
-    slug: "test-tee",
-    name: "Test tee",
-    slot: "top",
-    modelUrl: "/models/test/test-tee.glb",
-    hides: ["torso", "upper_arms"],
-  },
-  TRIBAL_LONG_SLEEVE,
+/** The pieces the character can wear: every approved listing that has its own 3D model, still to be checked against a sample. */
+export const COLLECTION: readonly Garment[] = [
   {
     slug: "suede-star-tee",
     name: "Suede star tee",
@@ -86,13 +74,6 @@ export const TEST_GARMENTS: readonly Garment[] = [
     undershirt: TRIBAL_LONG_SLEEVE,
   },
   {
-    slug: "faded-baggy-jeans",
-    name: "Faded baggy jeans",
-    slot: "bottom",
-    modelUrl: "/models/test/faded-baggy-jeans.glb",
-    hides: ["hips", "thighs", "calves"],
-  },
-  {
     slug: "vintage-wash-baggy-jeans",
     name: "Vintage wash baggy jeans",
     slot: "bottom",
@@ -134,11 +115,19 @@ export const TEST_GARMENTS: readonly Garment[] = [
     modelUrl: "/models/test/washed-chunky-derby.glb",
     hides: ["feet"],
   },
+];
+
+/**
+ * The first two models, never offered on the site. The sleeve is the undershirt of every hoodie, and the tops are draped
+ * over the jeans, so both are still built and checked.
+ */
+export const BEHIND_THE_SCENES: readonly Garment[] = [
+  TRIBAL_LONG_SLEEVE,
   {
-    slug: "test-shorts",
-    name: "Test shorts",
+    slug: "faded-baggy-jeans",
+    name: "Faded baggy jeans",
     slot: "bottom",
-    modelUrl: "/models/test/test-shorts.glb",
-    hides: ["hips", "thighs"],
+    modelUrl: "/models/test/faded-baggy-jeans.glb",
+    hides: ["hips", "thighs", "calves"],
   },
 ];

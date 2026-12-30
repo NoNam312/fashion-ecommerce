@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { SLOTS, sharesLayer, type Slot } from "@/store/outfit";
-import { TEST_GARMENTS } from "./garments";
+import { COLLECTION } from "./garments";
 import { previewing } from "./preview";
 
 /** What the page may know about a piece. Supplier links and costs never leave the server. */
@@ -64,7 +64,7 @@ async function photoSrc({ slug, photos }: Item, id: string) {
 
 async function toListing(item: Item): Promise<Listing> {
   const { slug, name, slot, sizes, vibes = [] } = item;
-  const garment = TEST_GARMENTS.find((each) => each.slug === slug);
+  const garment = COLLECTION.find((each) => each.slug === slug);
   return { slug, name, slot, sizes, vibes, photo: await photoSrc(item, "main"), ...(garment && { modelUrl: garment.modelUrl }) };
 }
 

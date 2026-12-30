@@ -15,7 +15,7 @@ import {
   Vector3,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { TEST_GARMENTS, type Garment } from "@/lib/garments";
+import { BEHIND_THE_SCENES, COLLECTION, type Garment } from "@/lib/garments";
 import { readShape } from "../../scripts/models/glb";
 import { jointAt, type Region } from "./skeleton";
 import { Wardrobe, attachToSkeleton, type LoadModel } from "./garments";
@@ -25,6 +25,8 @@ import { Springs, UNCOVERED, loosen, swayed } from "./idle/springs";
 import { Reactions } from "./reactions";
 import { createStandIn } from "./standIn";
 import { Turn } from "./turn";
+
+const GARMENTS = [...COLLECTION, ...BEHIND_THE_SCENES];
 
 const readGlb: LoadModel = async (url) => readShape(await readFile(`public${url}`));
 
@@ -74,7 +76,7 @@ async function wearing(...slugs: string[]) {
   const springs = new Springs(figure.bones);
   const worn = await Promise.all(
     slugs.map(async (slug) => {
-      const { modelUrl, slot } = TEST_GARMENTS.find((item) => item.slug === slug)!;
+      const { modelUrl, slot } = GARMENTS.find((item) => item.slug === slug)!;
       const model = attachToSkeleton(await readGlb(modelUrl), figure.bones);
       figure.group.add(model);
       const mesh = model.children[0] as SkinnedMesh;
@@ -149,7 +151,7 @@ const trousers = ["faded-baggy-jeans", "vintage-wash-baggy-jeans", "ripped-doubl
 const tops = ["tribal-long-sleeve", "suede-star-tee", "flame-panel-tee"];
 
 describe("attaching a garment", () => {
-  it.each(TEST_GARMENTS)("$slug lines up with the avatar and follows it", async ({ modelUrl, slot }) => {
+  it.each(GARMENTS)("$slug lines up with the avatar and follows it", async ({ modelUrl, slot }) => {
     const figure = createStandIn();
     const worn = attachToSkeleton(await readGlb(modelUrl), figure.bones);
     figure.group.add(worn);
@@ -175,7 +177,7 @@ describe("attaching a garment", () => {
     expect(at(0).distanceTo(before)).toBeGreaterThan(0.001);
   });
 
-  it.each(TEST_GARMENTS)("$slug fits the garment budget and has sound weights", async ({ modelUrl, slot }) => {
+  it.each(GARMENTS)("$slug fits the garment budget and has sound weights", async ({ modelUrl, slot }) => {
     const mesh = (await readGlb(modelUrl)).getObjectByProperty("type", "SkinnedMesh") as SkinnedMesh;
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, BufferAttribute>;
     expect(mesh.geometry.index!.count / 3).toBeLessThanOrEqual(15_000);
@@ -278,7 +280,7 @@ describe("attaching a garment", () => {
     expect(problems).toEqual([]);
   }, 30_000);
 
-  const shortSleeved = TEST_GARMENTS.filter(({ shortSleeves }) => shortSleeves).map(({ slug }) => slug);
+  const shortSleeved = GARMENTS.filter(({ shortSleeves }) => shortSleeves).map(({ slug }) => slug);
   it.each(shortSleeved)("never shows the arms through the short sleeves of the %s", async (slug) => {
     const { figure, worn, posed, play, react, turnRound } = await wearing(slug);
     figure.setHidden(new Set(), true);
@@ -447,7 +449,7 @@ describe("swapping", () => {
     const { bones, group } = createStandIn();
     const springs = new Springs(bones);
     const wardrobe = new Wardrobe({ bones, body: group, springs, setHidden: () => {}, load: readGlb });
-    const top = TEST_GARMENTS.find((item) => item.slug === "tribal-long-sleeve")!;
+    const top = GARMENTS.find((item) => item.slug === "tribal-long-sleeve")!;
     expect(springs.bottom.cover.value).toBe(UNCOVERED);
     await wardrobe.wear("top", top);
     // Its hem hangs over the hips, well above the knee.
@@ -461,7 +463,7 @@ describe("swapping", () => {
     const { bones, group } = createStandIn();
     const springs = new Springs(bones);
     const wardrobe = new Wardrobe({ bones, body: group, springs, setHidden: () => {}, load: readGlb });
-    const item = (slug: string) => TEST_GARMENTS.find((garment) => garment.slug === slug)!;
+    const item = (slug: string) => GARMENTS.find((garment) => garment.slug === slug)!;
     await wardrobe.wear("top", item("tribal-long-sleeve"));
     expect(springs.top.tuck.value.toArray()).toEqual([0, 0.015, 0]);
     const topHem = springs.bottom.cover.value;

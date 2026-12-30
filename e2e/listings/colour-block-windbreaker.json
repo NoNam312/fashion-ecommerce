@@ -1,0 +1,39 @@
+{
+  "slug": "colour-block-windbreaker",
+  "name": "Colour-block windbreaker",
+  "slot": "outer",
+  "status": "approved",
+  "sizes": [
+    "S",
+    "M",
+    "L"
+  ],
+  "source": {
+    "url": "https://supplier.test/secret"
+  },
+  "costCents": 4321,
+  "photos": {
+    "main": "public/fit-room-poster.png",
+    "back": "public/fit-room-poster.png",
+    "listing": "public/fit-room-poster.png"
+  },
+  "vibes": [
+    "street"
+  ],
+  "colours": [
+    "grey",
+    "black"
+  ],
+  "material": "100% cotton",
+  "sizeChartCm": {
+    "S": {
+      "chest": 100,
+      "legOpening": 20
+    },
+    "M": {
+      "chest": 104,
+      "legOpening": 21
+    }
+  },
+  "notes": "Private note for the owner"
+}
