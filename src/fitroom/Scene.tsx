@@ -3,9 +3,12 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MathUtils, type Group, type PerspectiveCamera } from "three";
+import { firstModels } from "@/lib/firstModels";
 import type { Garment } from "@/lib/garments";
+import { useOutfit } from "@/store/outfit";
 import { Arrival } from "./arrival";
 import { Avatar } from "./Avatar";
+import { startLoading } from "./early";
 import { DEFAULT_FINISH, isFinish } from "./helmet";
 import { Lights } from "./Lights";
 import { Room } from "./Room";
@@ -22,7 +25,7 @@ type Props = {
 };
 
 /** Frames drawn before anyone sees them, so the entrance starts after the slow first ones. */
-const WARM_UP = 3;
+const WARM_UP = 2;
 
 /**
  * Hands over from the still image once the first outfit is on and drawn. If the still image is already
@@ -132,6 +135,7 @@ export default function Scene({ garments, beside, onReady, onLost }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const running = useOnScreen(frame);
   const reducedMotion = useReducedMotion();
+  useState(() => startLoading(firstModels(garments, useOutfit.getState().outfit)));
   const [arrival] = useState(() => new Arrival());
   const [turn] = useState(() => new Turn());
   useTurnControl(frame, turn);

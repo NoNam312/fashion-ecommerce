@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Component, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { preload } from "react-dom";
+import { firstModels } from "@/lib/firstModels";
 import type { Garment } from "@/lib/garments";
 import { useOutfit } from "@/store/outfit";
 import { useStage } from "@/store/stage";
@@ -27,6 +28,9 @@ function hasWebGL() {
   }
   return webglSupport;
 }
+
+// Ask for the 3D code as soon as this runs, not once the page has come to life.
+if (typeof window !== "undefined" && hasWebGL()) import("@/fitroom/Scene").catch(() => {});
 
 const neverChanges = () => () => {};
 
@@ -71,11 +75,7 @@ export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
   // Fetch the first outfit alongside the 3D code instead of after it.
   useEffect(() => {
     if (!canRender) return;
-    const { outfit } = useOutfit.getState();
-    for (const garment of garments) {
-      if (outfit[garment.slot] !== garment.slug) continue;
-      for (const piece of [garment, garment.undershirt]) if (piece) preload(piece.modelUrl, { as: "fetch", crossOrigin: "anonymous" });
-    }
+    for (const url of firstModels(garments, useOutfit.getState().outfit)) preload(url, { as: "fetch", crossOrigin: "anonymous" });
   }, [canRender, garments]);
 
   // The still image waits while the 3D has a chance to make its entrance. See `.opening-still` in globals.css.

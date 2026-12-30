@@ -4,12 +4,14 @@ import {
   CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
+  FrontSide,
   Group,
   MathUtils,
   Mesh,
   MeshPhysicalMaterial,
   Vector3,
   type Material,
+  type MeshPhysicalMaterialParameters,
   type Texture,
 } from "three";
 
@@ -27,6 +29,9 @@ export const FINISHES = {
 export type Finish = keyof typeof FINISHES;
 export const DEFAULT_FINISH: Finish = "black";
 export const isFinish = (value: string | null): value is Finish => value !== null && Object.hasOwn(FINISHES, value);
+
+/** Too thin to see. */
+const NO_COAT = 1e-4;
 
 const { degToRad, lerp, smoothstep } = MathUtils;
 /** Where the shell stops above the neck. */
@@ -189,22 +194,26 @@ function grow(corners: readonly [Spot, Spot, Spot, Spot], by: number) {
 
 export function createHelmet(finish: Finish = DEFAULT_FINISH) {
   const look = FINISHES[finish];
+  // Every part is two-sided with a clear coat, however thin, so the graphics card can draw them all the same way.
+  // Each different way takes time to prepare before the character can appear.
+  const paint = (options: MeshPhysicalMaterialParameters) => new MeshPhysicalMaterial({ clearcoat: NO_COAT, side: DoubleSide, ...options });
   const materials = {
-    shell: new MeshPhysicalMaterial({
+    shell: paint({
       color: look.shell,
       metalness: look.metalness,
       roughness: look.roughness,
       // The clear coat does the shining, so the paint underneath stays deep.
       specularIntensity: look.metalness ? 1 : 0.2,
-      clearcoat: look.metalness ? 0 : 1,
+      clearcoat: look.metalness ? NO_COAT : 1,
       clearcoatRoughness: 0.04,
+      shadowSide: BackSide,
     }),
-    visor: new MeshPhysicalMaterial({ color: look.visor, metalness: 1, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03 }),
-    stripe: new MeshPhysicalMaterial({ color: look.stripe, roughness: 0.3, clearcoat: 1, side: DoubleSide }),
-    rubber: new MeshPhysicalMaterial({ color: "#060607", roughness: 0.65, side: DoubleSide }),
-    lining: new MeshPhysicalMaterial({ color: "#060607", roughness: 0.9, side: BackSide }),
-    trim: new MeshPhysicalMaterial({ color: look.trim, metalness: 0.9, roughness: 0.3, side: DoubleSide }),
-    metal: new MeshPhysicalMaterial({ color: "#dfe4ea", metalness: 1, roughness: 0.14 }),
+    visor: paint({ color: look.visor, metalness: 1, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, shadowSide: BackSide }),
+    stripe: paint({ color: look.stripe, roughness: 0.3, clearcoat: 1 }),
+    rubber: paint({ color: "#060607", roughness: 0.65 }),
+    lining: paint({ color: "#060607", roughness: 0.9, shadowSide: FrontSide }),
+    trim: paint({ color: look.trim, metalness: 0.9, roughness: 0.3 }),
+    metal: paint({ color: "#dfe4ea", metalness: 1, roughness: 0.14, shadowSide: BackSide }),
   };
 
   const group = new Group();
@@ -220,7 +229,8 @@ export function createHelmet(finish: Finish = DEFAULT_FINISH) {
 
   add(buildShell(), materials.shell);
   // Without a lining you could see straight through the shell from behind.
-  add(buildShell(32, 12), materials.lining);
+  // It is a little smaller, or its corners would touch the shell and show as dots.
+  add(buildShell(32, 12), materials.lining).scale.setScalar(0.985);
   add(buildCollar(), materials.rubber);
   add(buildSeal(), materials.rubber);
   add(buildVisor(), materials.visor);

@@ -419,7 +419,7 @@ body {
  */
 @media (prefers-reduced-motion: no-preference) {
   .opening-word {
-    --wait: 3.5s;
+    --wait: 2.5s;
     /* The clean edge is just under the baseline, so it needs changing if the name ever has a g, p or y. */
     clip-path: inset(-0.3em -0.3em 0.135em -0.1em);
   }

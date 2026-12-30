@@ -9,12 +9,13 @@ import { Springs } from "./idle/springs";
 import type { Garment } from "@/lib/garments";
 import { SLOTS, useOutfit, type Outfit } from "@/store/outfit";
 import type { Arrival } from "./arrival";
+import { takeModel, takeReflections } from "./early";
 import { Wardrobe } from "./garments";
 import type { Finish } from "./helmet";
 import { pushHem, readPush, type Push } from "./hemPush";
 import { Reactions } from "./reactions";
 import { Ready } from "./ready";
-import { blankReflections, loadReflections } from "./reflections";
+import { blankReflections } from "./reflections";
 import { createStandIn } from "./standIn";
 import { createStudio } from "./studio";
 import type { Turn } from "./turn";
@@ -68,61 +69,70 @@ export function Avatar({ reducedMotion, finish, garments, arrival, turn, onDress
 
   useEffect(() => {
     let gone = false;
-    const reflect = (texture: Texture | null) => {
-      rig.figure.helmet.setReflections(texture);
-      // Lights everything else softly from all round. The helmet keeps its own, full-strength copy.
-      get().scene.environment = texture;
-    };
-    // Stands in until they have loaded, so materials can be prepared straight away.
-    reflect(blankReflections());
-    let reflections: { texture: Texture; dispose: () => void } | undefined;
-    const reflected = loadReflections()
-      // Drawing them here gives the same picture, but holds up the page.
-      .catch(() => createStudio(renderer))
-      .then((loaded) => {
-        reflections = loaded;
-        if (gone) loaded.dispose();
-        else reflect(loaded.texture);
+    let stop = () => {};
+    const start = () => {
+      const reflect = (texture: Texture | null) => {
+        rig.figure.helmet.setReflections(texture);
+        // Lights everything else softly from all round. The helmet keeps its own, full-strength copy.
+        get().scene.environment = texture;
+      };
+      // Stands in until they have loaded, so materials can be prepared straight away.
+      reflect(blankReflections());
+      let reflections: { texture: Texture; dispose: () => void } | undefined;
+      const reflected = takeReflections()
+        // Drawing them here gives the same picture, but holds up the page.
+        .catch(() => createStudio(renderer))
+        .then((loaded) => {
+          reflections = loaded;
+          if (gone) loaded.dispose();
+          else reflect(loaded.texture);
+        });
+      const ready = new Ready(renderer, camera, scene);
+
+      const wardrobe = new Wardrobe({
+        bones: rig.figure.bones,
+        body: rig.figure.group,
+        setHidden: rig.figure.setHidden,
+        springs: rig.springs,
+        load: takeModel,
+        onStatus: useOutfit.getState().setStatus,
+        prepare: (model) => {
+          pushHem(model, rig.push);
+          return ready.prepare(model);
+        },
       });
-    const ready = new Ready(renderer, camera, scene);
+      const dress = (outfit: Outfit) =>
+        Promise.all(SLOTS.map((slot) => wardrobe.wear(slot, garments.find((garment) => garment.slug === outfit[slot]))));
 
-    const wardrobe = new Wardrobe({
-      bones: rig.figure.bones,
-      body: rig.figure.group,
-      setHidden: rig.figure.setHidden,
-      springs: rig.springs,
-      onStatus: useOutfit.getState().setStatus,
-      prepare: (model) => {
-        pushHem(model, rig.push);
-        return ready.prepare(model);
-      },
-    });
-    const dress = (outfit: Outfit) =>
-      Promise.all(SLOTS.map((slot) => wardrobe.wear(slot, garments.find((garment) => garment.slug === outfit[slot]))));
-
-    let dressed = false;
-    // The character and the room, while the clothes load.
-    const prepared = ready.prepare(scene).catch(() => {});
-    void Promise.all([dress(useOutfit.getState().outfit), prepared, reflected]).then(() => {
-      if (gone) return;
-      dressed = true;
-      onDressed();
-    });
-    const stop = useOutfit.subscribe((state, before) => {
-      // React as the piece appears, not when it is chosen: it may still have to load.
-      const on = SLOTS.find((slot) => state.status[slot] === "worn" && before.status[slot] === "loading");
-      if (dressed && on) rig.reactions.play(on, !turn.turning && !arrival.walk);
-      if (state.outfit === before.outfit) return;
-      turn.hold(SETTLE_SECONDS);
-      void dress(state.outfit);
-    });
+      let dressed = false;
+      // The character and the room, while the clothes load.
+      const prepared = ready.prepare(scene).catch(() => {});
+      void Promise.all([dress(useOutfit.getState().outfit), prepared, reflected]).then(() => {
+        if (gone) return;
+        dressed = true;
+        onDressed();
+      });
+      const unsubscribe = useOutfit.subscribe((state, before) => {
+        // React as the piece appears, not when it is chosen: it may still have to load.
+        const on = SLOTS.find((slot) => state.status[slot] === "worn" && before.status[slot] === "loading");
+        if (dressed && on) rig.reactions.play(on, !turn.turning && !arrival.walk);
+        if (state.outfit === before.outfit) return;
+        turn.hold(SETTLE_SECONDS);
+        void dress(state.outfit);
+      });
+      stop = () => {
+        unsubscribe();
+        wardrobe.dispose();
+        ready.dispose();
+        reflect(null);
+        reflections?.dispose();
+      };
+    };
+    // In development React mounts everything twice. Waiting a moment means only the second one does the work.
+    queueMicrotask(() => !gone && start());
     return () => {
       gone = true;
       stop();
-      wardrobe.dispose();
-      ready.dispose();
-      reflect(null);
-      reflections?.dispose();
     };
   }, [rig, garments, arrival, turn, onDressed, renderer, camera, scene, get]);
 
