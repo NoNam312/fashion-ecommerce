@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Group, MeshStandardMateria
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { BONE_NAMES, createBones } from "../../src/fitroom/skeleton.ts";
 import { bakeMaps, buildModel, type Maps } from "./bake.ts";
-import { baggyJeans, camoCargos, doubleKneeJeans, flameTee, longSleeve, starTee, vintageJeans, windbreaker, zipCargos, zipHoodie, type Design } from "./garments.ts";
+import { baggyJeans, camoCargos, doubleKneeJeans, doubleKneeJorts, flameTee, longSleeve, starTee, vintageJeans, windbreaker, zipCargos, zipHoodie, type Design } from "./garments.ts";
 import { pressFolds } from "./folds.ts";
 import { refine, sew, type Cloth } from "./pattern.ts";
 import { createBody, settle } from "./simulate.ts";
@@ -72,7 +72,7 @@ await mkdir(OUT, { recursive: true });
 await mkdir(CACHE, { recursive: true });
 
 // From the skin out: each is draped over the ones before it.
-for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), vintageJeans(), doubleKneeJeans(), zipCargos(), camoCargos(), starTee(), flameTee(), windbreaker()]) {
+for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), vintageJeans(), doubleKneeJeans(), zipCargos(), camoCargos(), doubleKneeJorts(), starTee(), flameTee(), windbreaker()]) {
   const { slug } = design;
   if (only.length > 0 && !only.includes(slug)) continue;
   const under: { at: Vector3; out: Vector3 }[] = [];
@@ -92,8 +92,9 @@ for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), 
     }
   }
   const body = createBody(design.padding, under, design.clear);
-  const { low, positions: settled } = redress ? await load(slug) : drapeDesign(design, body);
-  if (!redress) await writeFile(`${CACHE}/${slug}.json`, JSON.stringify({ low, positions: settled.map((v) => v.toArray()) }));
+  const { low, positions: hung } = redress ? await load(slug) : drapeDesign(design, body);
+  if (!redress) await writeFile(`${CACHE}/${slug}.json`, JSON.stringify({ low, positions: hung.map((v) => v.toArray()) }));
+  const settled = design.press ? hung.map(design.press) : hung;
   const positions = pressFolds(refine(low, low.start), design.pieces.map(({ name }) => name), settled, body, design.folds, design.recesses);
 
   const images = painted ? await paint(design, bakeMaps(design, low, refine(low, low.start), positions, body)) : {};

@@ -35,6 +35,8 @@ export type Design = {
   rings?: { piece: string; at: Point; width: number; drop: number; like: number }[];
   /** Bones that must not pull on a point, even after smoothing. */
   keepOut?: (bone: string, pieces: string[], standing: Vector3) => boolean;
+  /** A shape stiff cloth holds that the drape loses: where each settled point goes instead. */
+  press?: (at: Vector3) => Vector3;
   /** Heavy creases pressed in after the drape, and areas set back behind the cloth. */
   folds: Fold[];
   recesses?: Recess[];
@@ -984,6 +986,96 @@ export function doubleKneeJeans(): Design {
       width: 1.57,
       height: 1.1,
       at: { frontL: [0.065, 0.03], frontR: [0.68, 0.03], backL: [0.845, 0.03], backR: [1.46, 0.03] },
+    },
+  };
+}
+
+/** The jorts end here on the pattern: 69 cm below the waist, on the shin. */
+const JORTS_HEM = 0.355;
+
+/** Stiff, wide legs hang almost clean: soft pulls from the low crotch, and a few long upright waves down to the hem. */
+const jortsFolds = (): Fold[] => [
+  fold("frontL", 0.022, 0.0012, [0.0, 0.862], [0.07, 0.848], [0.16, 0.864]),
+  fold("frontR", 0.022, 0.0012, [0.0, 0.85], [0.08, 0.84], [0.17, 0.858]),
+  fold("frontL", 0.024, 0.0035, [-0.03, 0.735], [0.03, 0.715], [0.075, 0.655]),
+  fold("frontR", 0.026, 0.004, [-0.03, 0.72], [0.035, 0.685], [0.065, 0.6]),
+  fold("frontL", 0.034, 0.005, [0.215, 0.7], [0.205, 0.56], [0.215, 0.4]),
+  fold("frontR", 0.036, 0.005, [0.2, 0.66], [0.215, 0.53], [0.2, 0.385]),
+  fold("frontL", 0.032, 0.0045, [0.04, 0.58], [0.055, 0.48], [0.045, 0.37]),
+  fold("frontR", 0.03, 0.0045, [0.06, 0.55], [0.045, 0.46], [0.058, 0.365]),
+  fold("backL", 0.026, 0.005, [-0.02, 0.74], [0.08, 0.712], [0.19, 0.74]),
+  fold("backR", 0.028, 0.005, [-0.02, 0.728], [0.09, 0.695], [0.2, 0.715]),
+  fold("backL", 0.03, 0.005, [-0.05, 0.665], [0.04, 0.63], [0.13, 0.645]),
+  fold("backR", 0.032, 0.0055, [-0.05, 0.65], [0.05, 0.605], [0.12, 0.575]),
+  fold("backL", 0.036, 0.0055, [0.18, 0.64], [0.165, 0.51], [0.18, 0.375]),
+  fold("backR", 0.036, 0.0055, [0.165, 0.6], [0.185, 0.49], [0.17, 0.37]),
+  fold("backL", 0.03, 0.0045, [0.0, 0.56], [0.02, 0.46], [0.01, 0.37]),
+  fold("backR", 0.03, 0.0045, [0.02, 0.54], [0.005, 0.45], [0.025, 0.37]),
+];
+
+/** Wide, knee-covering denim shorts with a riveted panel down the front of each leg. Size M, though the chart's hip of 116 cm is cut to 104 here so tops hang over it cleanly. */
+export function doubleKneeJorts(): Design {
+  const { parts, shape } = trousers({
+    outer: [[0.2, 1.045], [0.231, 0.96], [0.254, 0.83], [0.281, 0.62], [0.295, 0.45], [0.302, JORTS_HEM]],
+    crotch: [0.87, 0.757, 0.72],
+    inner: [[-0.05, 0.6], [-0.049, 0.45], [-0.047, JORTS_HEM]],
+    split: [0.69, 0.86],
+    pelvis: [0.8, 0.88],
+    // Flat and wide towards the hem, like in the worn photo, instead of round.
+    leg: (y) => {
+      const low = 1 - ease(0.38, 0.72, y);
+      return { middle: mix(0.12, 0.146, low), width: mix(0.112, 0.136, low), depth: mix(0.117, 0.108, low), square: 2, ahead: 0.012 };
+    },
+    hip: [0.19, 0.135],
+  });
+  const marks = {
+    pocket: curve([[0.1, 1.004], [0.104, 0.955], [0.13, 0.921], [0.17, 0.912], [0.238, 0.92]], 8),
+    back: [[0.04, 0.952], [0.046, 0.802], [0.116, 0.764], [0.181, 0.802], [0.189, 0.952]] as Point[],
+    yoke: [[0, 0.968], [0.24, 0.99]] as Point[],
+    fly: [[0.032, 1.002], [0.032, 0.894], [0.022, 0.867], [0.002, 0.855]] as Point[],
+    // Only on the character's right, inside the pocket opening.
+    coin: [[0.134, 0.92], [0.13, 0.968], [0.188, 0.97], [0.192, 0.914]] as Point[],
+    // From the side seam across the thigh, in towards the crotch, then down to a band above the hem.
+    panel: [[0.254, 0.815], [0.09, 0.818], ...curve([[0.088, 0.79], [0.08, 0.745], [0.044, 0.69], [-0.012, 0.64]], 6), [0.002, 0.53], [0.016, 0.407], [0.299, 0.398]] as Point[],
+    tack: [[0.017, 0.868], [0.021, 0.884]] as Point[],
+    buttonhole: [[0.018, 1.023], [0.031, 1.027]] as Point[],
+  };
+  const rivets: Point[] = [[0.1, 0.996], [0.222, 0.922], [0.097, 0.811], [-0.0035, 0.636], [0.0235, 0.4145]];
+  return {
+    ...parts,
+    slug: "double-knee-jorts",
+    grain: 0.0142,
+    fabric: DENIM,
+    colour: "#41454f",
+    marks,
+    // Heavy denim stands away from the leg and flares to the hem, where the drape lets it hang as a round tube.
+    // Only the outside flares and only the back is flattened: the knee needs its room in front and between the legs.
+    // The drape also stretches the cloth by its own weight. That goes unseen on long trousers, but here it would drop the hem 9 cm.
+    press: ({ x, y: hung, z }) => {
+      const y = 1.045 - (1.045 - hung) * 0.894;
+      const low = Math.min(1, Math.max(0, (0.86 - y) / 0.5));
+      const out = Math.max(0, Math.abs(x) - 0.115);
+      const flare = (0.75 * low * out * out) / (out + 0.04);
+      const knee = 0.005 * low * Math.min(1, Math.max(0, 0.115 - Math.abs(x)) / 0.03) * ease(0.02, 0.05, Math.abs(x));
+      return new Vector3(x + Math.sign(x) * (flare - knee), y, z < 0 ? z * (1 - 0.16 * low) : z * (1 + 0.21 * low));
+    },
+    folds: jortsFolds(),
+    trims: trouserTrims(shape, { front: 0.082, back: 0.16, middle: 0.004 }, (on, side) => [
+      on(true, marks.pocket, SEAM),
+      on(true, beside(marks.panel, 0.004), { width: 0.008, height: 0.002 }),
+      on(false, [...marks.back, marks.back[0]!], { width: 0.006, height: 0.0022 }),
+      on(false, marks.yoke, SEAM),
+      on(false, beside(shape(BACK_FORK).centre!, 0.005), SEAM),
+      ...(side === "L" ? [on(true, marks.fly, { width: 0.006, height: 0.0014 })] : [on(true, marks.coin.slice(1, 3), { width: 0.005, height: 0.0014 })]),
+    ]),
+    studs: [
+      { piece: "frontL", at: [0.009, 1.024], radius: 0.0088, height: 0.0036, lift: 0.0042 },
+      ...(["L", "R"] as const).flatMap((side) => forSide(side, rivets).map((at) => ({ piece: `front${side}`, at, radius: 0.0052, height: 0.002, lift: 0.0016 }))),
+    ],
+    sheet: {
+      width: 1.56,
+      height: 0.74,
+      at: { frontL: [0.065, 0.022 - JORTS_HEM], frontR: [0.68, 0.022 - JORTS_HEM], backL: [0.848, 0.022 - JORTS_HEM], backR: [1.462, 0.022 - JORTS_HEM] },
     },
   };
 }

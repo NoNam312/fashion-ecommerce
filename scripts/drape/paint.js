@@ -231,7 +231,7 @@ function jeansFade(ctx, job, scale) {
 
 function jeansThread(ctx, job, scale) {
   const cut = jeansCut(job);
-  const { yarn: thread, chevrons, pinch: dye, loops, canvas } = DENIM[job.slug];
+  const { yarn: thread, chevrons, pinch: dye, loops, canvas, ribs } = DENIM[job.slug];
   const next = random(131);
   /** Dye stays dark where thick seams pinch the cloth, in short uneven bars across the seam. */
   const pinch = (points, width) => {
@@ -248,6 +248,15 @@ function jeansThread(ctx, job, scale) {
       }
     }
   };
+  /** Short dark ribs across a level seam, where the needle draws the cloth in: from `from` above it to `to`. */
+  const pucker = ([ax, ay], [bx, by], from, to) => {
+    const count = Math.round(Math.abs(bx - ax) / 0.0052);
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.2 + next() * 0.6) / count;
+      const [x, y] = [mix(ax, bx, t), mix(ay, by, t)];
+      line(ctx, [[x, y + from], [x + (next() - 0.5) * 0.002, y + mix(from, to, 0.35 + next() * 0.65)]], `rgba(${dye},${0.16 + next() * 0.34})`, 0.0013 + next() * 0.0014);
+    }
+  };
   eachJeanPiece(job, (name, edges, side, front) =>
     onPiece(ctx, job, scale, name, () => {
       const rows = (points, ...offsets) => offsets.forEach((by) => stitch(ctx, inset(points, side * by), thread));
@@ -257,7 +266,19 @@ function jeansThread(ctx, job, scale) {
       rows(edges.inner, 0.0035, 0.0095);
       rows(edges.centre, 0.0035, 0.0095);
       rows(edges.hem, 0.02, 0.026);
+      if (ribs) pucker(...edges.hem, 0.003, 0.019);
       ctx.scale(side, 1);
+      if (ribs && front) {
+        // The band under the panel keeps more of its dye.
+        const [corner, edge] = [cut.panel.at(-2), cut.panel.at(-1)];
+        const hem = edges.hem[0][1] + 0.024;
+        ctx.fillStyle = `rgba(${dye},.26)`;
+        ctx.beginPath();
+        for (const [x, y] of [[-0.05, corner[1]], corner, edge, [edge[0], hem], [-0.05, hem]]) ctx.lineTo(x, y);
+        ctx.fill();
+        pucker(cut.panel[0], cut.panel[1], -0.004, -0.019);
+        pucker(cut.panel.at(-1), cut.panel.at(-2), 0.004, 0.02);
+      }
       for (const y of [1.0105, 1.0375]) pinch([[0, y], [0.24, y]], 0.008);
       // The loops cast a line of shadow down each side.
       const half = (loops[2] ?? 0.011) / 2 + 0.0023;
@@ -287,6 +308,8 @@ function jeansThread(ctx, job, scale) {
           stitch(ctx, cut.fly.map(([x, y]) => [x + 0.006, y - 0.002]), thread);
         }
         if (cut.hole) kneeRips(ctx, cut, side);
+        if (side === 1 && cut.tack) line(ctx, cut.tack, "rgba(214,216,220,.95)", 0.0026);
+        if (side === 1 && cut.buttonhole) line(ctx, cut.buttonhole, "rgba(188,192,200,.85)", 0.0022);
       } else {
         if (chevrons) {
           stitch(ctx, shrink(cut.back, [0.117, 0.885], 0.94, 0.955), thread);
@@ -412,6 +435,49 @@ function kneeFade(ctx, job, scale) {
       if (front) {
         worn(inset(cut.panel, 0.0015), 0.4, 0.0024);
         worn(inset(cut.panel, 0.0125), 0.22, 0.002);
+      }
+    }),
+  );
+}
+
+/** Slate blue wash: a warm grey fade down the middle of each panel that spills a little over its top seam, and a pale patch under the back pockets. */
+function jortsFade(ctx, job, scale) {
+  const next = random(89);
+  const { glow, worn, streak } = fadeBrushes(ctx, next);
+  const cut = jeansCut(job);
+  eachJeanPiece(job, (name, edges, side, front) =>
+    onPiece(ctx, job, scale, name, () => {
+      ctx.save();
+      ctx.scale(side, 1);
+      if (front) {
+        glow(0.15, 0.7, 0.16, 0.2, 0.03, 0.4);
+        glow(0.14, 0.66, 0.13, 0.2, 0.02, 0.26);
+        glow(0.15, 0.78, 0.12, 0.08, 0, 0.18);
+        glow(0.16, 0.945, 0.07, 0.05, 0, 0.2);
+        glow(0.12, 0.88, 0.14, 0.05, 0, 0.14);
+        // Faint whiskers between the pocket and the panel.
+        for (let i = 0; i < 9; i++) {
+          const y = 0.9 - i * 0.0095 + (next() - 0.5) * 0.008;
+          const from = 0.02 + next() * 0.06;
+          streak([from, y - 0.006], [0.12, y + (next() - 0.5) * 0.01], [from + 0.1 + next() * 0.1, y + (next() - 0.3) * 0.012], 0.06 + next() * 0.1, 0.005 + next() * 0.004, 0.004);
+        }
+      } else {
+        glow(0.11, 0.75, 0.12, 0.13, 0, 0.4);
+        glow(0.1, 0.67, 0.12, 0.16, 0.04, 0.34);
+        glow(0.115, 0.845, 0.06, 0.06, 0, 0.2);
+      }
+      ctx.restore();
+      rubEdges(ctx, cut, worn, next, edges, side, front, [0.082]);
+      if (front) {
+        worn(inset(cut.panel, 0.0015), 0.4, 0.0024);
+        worn(inset(cut.panel, 0.0125), 0.2, 0.002);
+        // The needle pulls short dark and pale ribs into the cloth along the panel's level seams.
+        for (const [a, b, up] of [[cut.panel[0], cut.panel[1], -1], [cut.panel.at(-1), cut.panel.at(-2), 1]])
+          for (let i = 0; i < 40; i++) {
+            const t = (i + next() * 0.6) / 40;
+            const [x, y] = [mix(a[0], b[0], t), mix(a[1], b[1], t) + up * 0.011];
+            line(ctx, [[x, y], [x + (next() - 0.5) * 0.003, y + up * (0.006 + next() * 0.012)]], `rgba(255,255,255,${0.06 + next() * 0.14})`, 0.0016);
+          }
       }
     }),
   );
@@ -851,6 +917,7 @@ const DENIM = {
   "faded-baggy-jeans": { relief: jeansRelief, fade: jeansFade, thread: jeansThread, tones: [[32, 32, 34], [80, 74, 71], [141, 133, 126]], base: 0.0, grit: 0.2, warp: 0.34, pinch: "14,14,17", loops: [0.085, 0.17], yarn: "rgba(112,101,88,.8)", chevrons: true },
   "vintage-wash-baggy-jeans": { relief: jeansRelief, fade: vintageFade, thread: jeansThread, tones: [[60, 64, 68], [112, 111, 104], [184, 173, 148]], base: 0.09, grit: 0.22, warp: 0.28, pinch: "30,34,40", loops: [0.078, 0.15], yarn: "rgba(158,148,122,.85)" },
   "ripped-double-knee-jeans": { relief: jeansRelief, fade: kneeFade, thread: jeansThread, tones: [[88, 108, 124], [150, 164, 172], [209, 210, 207]], base: 0.17, grit: 0.36, warp: 0.3, pinch: "46,62,82", loops: [0.082, 0.16], yarn: "rgba(214,207,188,.9)" },
+  "double-knee-jorts": { relief: jeansRelief, fade: jortsFade, thread: jeansThread, tones: [[47, 52, 62], [88, 95, 103], [150, 154, 150]], base: 0.14, grit: 0.2, warp: 0.26, pinch: "22,24,34", loops: [0.082, 0.16], yarn: "rgba(128,132,140,.72)", ribs: true },
   // Painted lighter than it looks: under the fit room's lights this shows as #363638.
   "zip-pocket-baggy-cargos": { relief: cargoRelief, fade: cargoFade, thread: cargoThread, tones: [[44, 44, 43], [75, 75, 73], [136, 136, 132]], base: 0.4, grit: 0.13, warp: 0.1, pinch: "14,14,14", loops: [0.098, undefined, 0.021, 0.982], yarn: "rgba(104,104,104,.8)", puffed: true, canvas: [77, 78, 77], seams: 1 },
   "ripped-camo-cargos": { relief: cargoRelief, fade: cargoFade, thread: cargoThread, print: camoPrint, tones: [[44, 44, 43], [75, 75, 73], [136, 136, 132]], base: 0.36, grit: 0.16, warp: 0.12, pinch: "10,10,10", loops: [0.062, 0.17], yarn: "rgba(84,74,64,.85)", calm: 0.8, seams: 1.6, twill: 0.0027 },

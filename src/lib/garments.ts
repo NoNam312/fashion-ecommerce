@@ -102,6 +102,14 @@ export const COLLECTION: readonly Garment[] = [
     hides: ["hips", "thighs", "calves"],
   },
   {
+    slug: "double-knee-jorts",
+    name: "Double-knee jorts",
+    slot: "bottom",
+    modelUrl: "/models/test/double-knee-jorts.glb",
+    // They end on the shin, so the calves stay.
+    hides: ["hips", "thighs"],
+  },
+  {
     slug: "plain-low-sneaker",
     name: "Plain low sneaker",
     slot: "shoes",

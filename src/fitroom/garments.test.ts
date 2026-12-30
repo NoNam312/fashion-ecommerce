@@ -147,7 +147,7 @@ async function wearing(...slugs: string[]) {
   return { figure, worn, posed, play, react, turnRound };
 }
 
-const trousers = ["faded-baggy-jeans", "vintage-wash-baggy-jeans", "ripped-double-knee-jeans", "zip-pocket-baggy-cargos", "ripped-camo-cargos"];
+const trousers = ["faded-baggy-jeans", "vintage-wash-baggy-jeans", "ripped-double-knee-jeans", "zip-pocket-baggy-cargos", "ripped-camo-cargos", "double-knee-jorts"];
 const tops = ["tribal-long-sleeve", "suede-star-tee", "flame-panel-tee"];
 
 describe("attaching a garment", () => {
@@ -206,6 +206,7 @@ describe("attaching a garment", () => {
     ["ripped-double-knee-jeans", 0.7],
     ["zip-pocket-baggy-cargos", 0.655],
     ["ripped-camo-cargos", 0.667],
+    ["double-knee-jorts", 0.615],
   ])("never lets one part of the %s follow both legs", async (slug, crotch) => {
     const mesh = (await readGlb(`/models/test/${slug}.glb`)).getObjectByProperty("type", "SkinnedMesh") as SkinnedMesh;
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, BufferAttribute>;
@@ -438,6 +439,61 @@ describe("attaching a garment", () => {
     });
     expect(inside).toBe(0);
   }, 30_000);
+
+  const short = GARMENTS.filter(({ slot, hides }) => slot === "bottom" && !hides.includes("calves")).map(({ slug }) => slug);
+  it.each(short)("never shows the bare knees through the %s", async (slug) => {
+    const { figure, worn, posed, play, react, turnRound } = await wearing(slug);
+    const cloth = worn[0]!;
+    const calves = figure.meshes.filter((mesh) => mesh.userData.part === "calves");
+    const { position } = cloth.mesh.geometry.attributes;
+    const index = cloth.mesh.geometry.index!;
+    // Only the cloth around the lower legs matters here, and leaving the rest out is much quicker.
+    const near: number[] = [];
+    let hem = Infinity;
+    for (let i = 0; i < position!.count; i++) hem = Math.min(hem, position!.getY(i));
+    for (let i = 0; i < index.count; i += 3) {
+      const corners = [0, 1, 2].map((c) => index.getX(i + c));
+      if (corners.some((c) => position!.getY(c) < 0.6)) near.push(...corners);
+    }
+    const used = new Set(near);
+    const poking = new Set<string>();
+    let checked = 0;
+    const look = (moment: number | string) => {
+      figure.group.updateMatrixWorld(true);
+      const toCharacter = figure.group.matrixWorld.clone().invert();
+      const shell = new BufferGeometry().setFromPoints(Array.from({ length: position!.count }, (_, i) => (used.has(i) ? posed(cloth, i) : new Vector3())));
+      shell.setIndex(near);
+      // One leg at a time: the other leg's cloth must not count as cover, and half the cloth is twice as quick.
+      const legs = [1, -1].map((side) => {
+        const leg = shell.clone();
+        leg.setIndex(near.filter((_, k) => position!.getX(near[k - (k % 3)]!) * side > 0));
+        return new Mesh(leg, new MeshBasicMaterial({ side: DoubleSide }));
+      });
+      for (const calf of calves) {
+        const bare = calf.geometry.getAttribute("position");
+        // The regions share one list of points, so only those this one draws count.
+        for (const i of [...new Set(calf.geometry.index!.array)].filter((_, k) => k % 2 === 0)) {
+          // The hem is not level, so the last centimetres of the leg above it may already show.
+          if (bare.getY(i) < hem + 0.04) continue;
+          const side = bare.getX(i) > 0 ? "l" : "r";
+          const [knee, foot] = ["calf", "foot"].map((name) =>
+            new Vector3().setFromMatrixPosition(figure.bones.get(`${name}_${side}`)!.matrixWorld).applyMatrix4(toCharacter),
+          ) as [Vector3, Vector3];
+          const down = foot.sub(knee).normalize();
+          const at = calf.applyBoneTransform(i, new Vector3().fromBufferAttribute(bare, i));
+          const out = at.clone().sub(knee);
+          out.addScaledVector(down, -out.dot(down)).normalize();
+          checked++;
+          if (new Raycaster(at, out, 0, 0.3).intersectObject(legs[side === "l" ? 0 : 1]!).length === 0) poking.add(`${moment}: ${side} knee, ${(bare.getY(i) * 100).toFixed(0)} cm up`);
+        }
+      }
+    };
+    play(look);
+    for (const side of ["left", "right"] as const) for (const slot of ["top", "bottom", "outer", "shoes"] as const) react(slot, side, look);
+    turnRound(look);
+    expect(checked).toBeGreaterThan(1000);
+    expect([...poking]).toEqual([]);
+  }, 60_000);
 
   it("refuses a garment made for a different skeleton", () => {
     expect(() => attachToSkeleton(fakeModel("tail"), createStandIn().bones)).toThrow("tail");

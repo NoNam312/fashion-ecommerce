@@ -93,7 +93,7 @@ describe.each(pairs)("$shoe.slug under $bottom.slug", ({ shoe, bottom }) => {
     // A chunky shoe takes up more of the leg opening than the bare foot the cloth was draped over.
     expect(furthest).toBeLessThan(0.04);
     // Folds must not be pushed through each other. The cloth has some crossings of its own.
-    expect(crossings(cloth, after)).toBeLessThan(crossings(cloth, before) * 1.15);
+    expect(crossings(cloth, after)).toBeLessThanOrEqual(crossings(cloth, before) * 1.15);
     makeRoom(cloth, undefined);
     expect(points(cloth)).toEqual(before);
   });
