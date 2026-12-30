@@ -49,7 +49,8 @@ export function pushed(point: Vector3, rest: Vector3, free: number, { value }: P
 export function pushHem(model: Object3D, push: Push) {
   model.traverse((object) => {
     const mesh = object as SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
+    // Shoes have no loose cloth.
+    if (!mesh.isSkinnedMesh || !mesh.geometry.hasAttribute("loose")) return;
     for (const material of [mesh.material, mesh.customDepthMaterial ?? []].flat() as Material[]) {
       const sway = material.onBeforeCompile;
       material.onBeforeCompile = (shader, renderer) => {

@@ -149,7 +149,7 @@ const trousers = ["faded-baggy-jeans", "vintage-wash-baggy-jeans", "ripped-doubl
 const tops = ["tribal-long-sleeve", "suede-star-tee", "flame-panel-tee"];
 
 describe("attaching a garment", () => {
-  it.each(TEST_GARMENTS)("$slug lines up with the avatar and follows it", async ({ modelUrl }) => {
+  it.each(TEST_GARMENTS)("$slug lines up with the avatar and follows it", async ({ modelUrl, slot }) => {
     const figure = createStandIn();
     const worn = attachToSkeleton(await readGlb(modelUrl), figure.bones);
     figure.group.add(worn);
@@ -169,6 +169,8 @@ describe("attaching a garment", () => {
     const mixer = new AnimationMixer(figure.group);
     mixer.clipAction(createBaseIdle()).play();
     mixer.update(2);
+    // The feet stay planted in the idle, so shoes need a step to follow.
+    if (slot === "shoes") for (const side of ["l", "r"]) figure.bones.get(`calf_${side}`)!.rotateX(0.2);
     figure.group.updateMatrixWorld(true);
     expect(at(0).distanceTo(before)).toBeGreaterThan(0.001);
   });

@@ -147,6 +147,7 @@ Spring bones that exist only on a garment (strings, hems) are the exception: att
 ### Clipping
 - Split the body mesh into regions: `torso`, `upper_arms`, `forearms`, `hips`, `thighs`, `calves`, `feet`. Each garment lists the regions it `hides`.
 - Tops and outers are never worn together. A hoodie brings its own undershirt (`undershirt` in `src/lib/garments.ts`).
+- Trousers are draped over the bare foot. `src/fitroom/shoeRoom.ts` moves their hems clear of whichever shoe is on, and lets the foot carry them.
 - Test every garment against all fidget and reaction clips, not just the rest pose.
 
 ### Budgets

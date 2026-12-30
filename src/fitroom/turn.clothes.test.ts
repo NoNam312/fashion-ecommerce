@@ -63,7 +63,7 @@ function pokes(top: Worn, trousers: Worn, middle: Vector3) {
   return worst * 1000;
 }
 
-const tops = TEST_GARMENTS.filter(({ slot, slug }) => slot !== "bottom" && !slug.startsWith("test-"));
+const tops = TEST_GARMENTS.filter(({ slot, slug }) => (slot === "top" || slot === "outer") && !slug.startsWith("test-"));
 
 const wear = async (group: Object3D, bones: ReadonlyMap<string, Bone>, url: string, slot: string, sway: Sway, from: number, to: number): Promise<Worn> => {
   const model = attachToSkeleton(await read(url), bones);

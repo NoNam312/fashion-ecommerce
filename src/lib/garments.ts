@@ -30,7 +30,7 @@ const TRIBAL_LONG_SLEEVE: Garment = {
 /**
  * Garments for checking the swap. Not products: the page only offers them in development and in browser tests.
  * The tee and shorts are plain shapes (`pnpm models:test`). The rest follow real listings
- * (`pnpm models:drape`) but still need a sample to check against. Remove once real garments exist (Phase 0, Part 7).
+ * (`pnpm models:drape`, `pnpm models:shoes`) but still need a sample to check against. Remove once real garments exist (Phase 0, Part 7).
  */
 export const TEST_GARMENTS: readonly Garment[] = [
   {
@@ -119,6 +119,20 @@ export const TEST_GARMENTS: readonly Garment[] = [
     slot: "bottom",
     modelUrl: "/models/test/ripped-camo-cargos.glb",
     hides: ["hips", "thighs", "calves"],
+  },
+  {
+    slug: "plain-low-sneaker",
+    name: "Plain low sneaker",
+    slot: "shoes",
+    modelUrl: "/models/test/plain-low-sneaker.glb",
+    hides: ["feet"],
+  },
+  {
+    slug: "washed-chunky-derby",
+    name: "Washed chunky derby",
+    slot: "shoes",
+    modelUrl: "/models/test/washed-chunky-derby.glb",
+    hides: ["feet"],
   },
   {
     slug: "test-shorts",

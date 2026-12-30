@@ -21,7 +21,8 @@
     "models:optimise": "node --no-warnings scripts/models/run-optimise.ts",
     "models:check": "node --no-warnings scripts/models/run-check.ts",
     "models:test": "node scripts/test-garments.ts",
-    "models:drape": "node --no-warnings --import ./scripts/drape/register.mjs scripts/drape/build.ts"
+    "models:drape": "node --no-warnings --import ./scripts/drape/register.mjs scripts/drape/build.ts",
+    "models:shoes": "node --no-warnings --import ./scripts/drape/register.mjs scripts/shoes/build.ts"
   },
   "dependencies": {
     "@react-three/fiber": "9.8.2",

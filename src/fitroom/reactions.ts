@@ -39,6 +39,16 @@ const bump = (time: number, from: number, rise: number, to: number, fall: number
 
 type Move = { seconds: number; at: (time: number) => Partial<Pose> };
 
+/** Looks down and puts one foot back on its toes, to see the leg or the shoe. */
+const LIFT: Move = {
+  seconds: 2.9,
+  at: (t) => {
+    const down = bump(t, 0, 0.55, 2.7, 0.8);
+    const foot = bump(t, 0.15, 0.7, 2.8, 0.8);
+    return { look: down, yaw: 0.3 * down, nod: 0.2 * down, bow: 0.05 * down, twist: 0.06 * foot, out: 0.1 * foot, bend: 0.14 * foot, foot };
+  },
+};
+
 const MOVES: Partial<Record<Slot, Move>> = {
   outer: {
     seconds: 2.7,
@@ -77,14 +87,8 @@ const MOVES: Partial<Record<Slot, Move>> = {
       };
     },
   },
-  bottom: {
-    seconds: 2.9,
-    at: (t) => {
-      const down = bump(t, 0, 0.55, 2.7, 0.8);
-      const foot = bump(t, 0.15, 0.7, 2.8, 0.8);
-      return { look: down, yaw: 0.3 * down, nod: 0.2 * down, bow: 0.05 * down, twist: 0.06 * foot, out: 0.1 * foot, bend: 0.14 * foot, foot };
-    },
-  },
+  bottom: LIFT,
+  shoes: LIFT,
 };
 
 /**

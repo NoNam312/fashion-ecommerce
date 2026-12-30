@@ -8,6 +8,7 @@ const GROUPS: { slot: Slot; label: string }[] = [
   { slot: "top", label: "Top" },
   { slot: "outer", label: "Outer" },
   { slot: "bottom", label: "Bottom" },
+  { slot: "shoes", label: "Shoes" },
 ];
 
 const LIGHTS: { light: LightMode; label: string }[] = [

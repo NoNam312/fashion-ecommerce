@@ -3,6 +3,7 @@ import type { Garment } from "@/lib/garments";
 import { sharesLayer, type Slot, type SlotStatus } from "@/store/outfit";
 import { UNCOVERED, loosen, type Springs } from "./idle/springs";
 import { loadGlb } from "./loader";
+import { makeRoom, prepareRoom } from "./shoeRoom";
 import type { Region } from "./skeleton";
 
 /** How many loaded garments to keep, so going back to a recent one is instant. */
@@ -105,6 +106,7 @@ export class Wardrobe {
     try {
       const { undershirt } = garment;
       const [model, under] = await Promise.all([this.fetch(garment), undershirt && this.fetch(undershirt)]);
+      await this.fitShoes(slot, model, current);
       if (!current()) return;
       this.put(slot, { garment, model }, undershirt && under && { garment: undershirt, model: under });
       onStatus?.(slot, "worn");
@@ -127,6 +129,19 @@ export class Wardrobe {
     this.options.setHidden(new Set());
   }
 
+  /** Works out how trousers and shoes sit together while the old piece is still on, so the swap itself is instant. */
+  private async fitShoes(slot: Slot, model: Group, current: () => boolean) {
+    if (slot !== "bottom" && slot !== "shoes") return;
+    const other = () => this.worn.get(slot === "bottom" ? "shoes" : "bottom")?.model;
+    let done: Group | undefined;
+    // The other piece can change in the meantime.
+    for (let next = other(); next && next !== done && current(); next = other()) {
+      done = next;
+      const [bottoms, shoes] = (slot === "bottom" ? [model, next] : [next, model]).map(({ children }) => children as SkinnedMesh[]);
+      for (const mesh of bottoms!) await prepareRoom(mesh, shoes![0]!);
+    }
+  }
+
   /** Swaps in one step between frames, so there is never a frame with nothing on. */
   private put(slot: Slot, next: Worn | undefined, undershirt?: Worn) {
     for (const old of [slot, sharesLayer(slot)]) {
@@ -137,6 +152,8 @@ export class Wardrobe {
     if (undershirt) this.worn.set("top", undershirt);
     if (next) this.worn.set(slot, next);
     for (const item of [undershirt, next]) if (item) this.options.body.add(item.model);
+    const [bottoms, shoes] = (["bottom", "shoes"] as const).map((each) => this.worn.get(each)?.model.children as SkinnedMesh[] | undefined);
+    for (const mesh of bottoms ?? []) makeRoom(mesh, shoes?.[0]);
     if (this.options.springs) {
       const { top, bottom } = this.options.springs;
       const outer = this.worn.get("outer");
@@ -164,7 +181,8 @@ export class Wardrobe {
     }
     const model = load(garment.modelUrl).then(async (scene) => {
       const attached = attachToSkeleton(scene, bones);
-      if (springs) {
+      // Shoes are stiff: only cloth swings.
+      if (springs && garment.slot !== "shoes") {
         const sway = garment.slot === "bottom" ? springs.bottom : garment.slot === "outer" ? springs.outer : springs.top;
         const edges = attached.children.map((mesh) => loosen(mesh as SkinnedMesh, garment.slot, sway));
         Object.assign(attached.userData, edges.reduce((a, b) => (b.hem < a.hem ? b : a)));
