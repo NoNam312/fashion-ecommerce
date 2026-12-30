@@ -6,6 +6,7 @@ import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { BONE_NAMES, createBones, jointAt } from "../../src/fitroom/skeleton.ts";
 import { optimise } from "../models/optimise.ts";
 import { addTextures } from "../models/textures.ts";
+import { buckleShoe } from "./buckle.ts";
 import { derby } from "./derby.ts";
 import type { Mesh, Shaded, Shoe } from "./last.ts";
 import { sneaker } from "./sneaker.ts";
@@ -13,7 +14,7 @@ import { Sheet, ease, mix } from "./surface.ts";
 
 const OUT = "public/models/test";
 const CACHE = "node_modules/.cache/drape";
-const SHOES: Shoe[] = [sneaker, derby];
+const SHOES: Shoe[] = [sneaker, derby, buckleShoe];
 const SIZE = 1024;
 
 /** How much open air each spot sees, 0 to 1, by tracing rays against the shoe itself. */

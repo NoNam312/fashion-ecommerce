@@ -115,6 +115,13 @@ export const COLLECTION: readonly Garment[] = [
     modelUrl: "/models/test/washed-chunky-derby.glb",
     hides: ["feet"],
   },
+  {
+    slug: "chunky-buckle-shoe",
+    name: "Chunky buckle shoe",
+    slot: "shoes",
+    modelUrl: "/models/test/chunky-buckle-shoe.glb",
+    hides: ["feet"],
+  },
 ];
 
 /**

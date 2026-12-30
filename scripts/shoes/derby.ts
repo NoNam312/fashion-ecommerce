@@ -3,6 +3,7 @@
 // The positions come from working out where the main photo was taken from, using the outline of the sole.
 import { CatmullRomCurve3, Vector3 } from "three";
 import { alongOf, bezier, builder, outline, sew as sewn, type Mesh, type Outline } from "./last.ts";
+import { stretches, tread } from "./sole.ts";
 import { Seam, Sheet, clamp, ease, grain, mix, noise, table, type Box, type Spot } from "./surface.ts";
 
 const TOE = 206;
@@ -116,27 +117,7 @@ const archRoof = (s: number) => {
   // Square at the front, rounded where it meets the heel.
   return mix(13, 20, ease(0, 0.6, t)) - 11 * ease(0.8, 1, t) ** 2;
 };
-/** Stretches of the sole's edge between cuts, and how high its underside is at each end. */
-const STRETCHES = (() => {
-  const { total } = OUTLINES[1]!;
-  const half = NOTCH.wide / 2 / total;
-  const list: { from: number; to: number; kind: "tread" | "notch" | "arch" }[] = [];
-  let from = 0;
-  const upTo = (to: number, kind: "tread" | "notch" | "arch") => {
-    list.push({ from, to, kind });
-    from = to;
-  };
-  for (const at of NOTCHES) {
-    if (at > ARCH[1] && from < ARCH[0]) {
-      upTo(ARCH[0], "tread");
-      upTo(ARCH[1], "arch");
-    }
-    upTo(at - half, "tread");
-    upTo(at + half, "notch");
-  }
-  upTo(1, "tread");
-  return list;
-})();
+const STRETCHES = stretches(OUTLINES[1]!, NOTCHES, NOTCH.wide, ARCH);
 
 /** The tongue, which is one piece with the front: height, z and half its width up the middle, then how it falls and turns back at the sides. */
 const TONGUE = table([[0, 93, 104, TONGUE_WIDE, 3.5, 2], [0.07, 94, 99.8, 18.8, 4.3, 2.1], [0.22, 97.5, 91, 21, 6, 2.5], [0.5, 105.5, 74, 24, 8, 4], [0.74, 113.5, 59, 25, 8, 6], [0.9, 124.5, 48, 25, 7, 8], [1, 132, 44, 24, 6, 8.5]]);
@@ -234,45 +215,7 @@ function buildShoe(sheet: Sheet): Mesh {
     grid(round.filter((s) => s > along(119)), [0, 0.11, 0.22, 0.34, 0.45, 1], rim(side), (u, v) => sheet.uv(BOXES.rim, u, v), left, 2);
     grid(round, WELT_AT, welt(side), (u, v) => sheet.uv(BOXES.welt, u, v), left, 3);
 
-    // The tread is cut for real, so each stretch of it is its own piece with sharp corners.
-    const HIGH = 50;
-    const flat = (u: number, v: number) => sheet.uv(BOXES.tread, v, u);
-    const under = (s: number, kind: string) => (kind === "notch" ? NOTCH.deep : kind === "arch" ? archRoof(s) : 0);
-    /** How high the cut beside a stretch is where they meet. */
-    const cutAt = (i: number, s: number) => (STRETCHES[i] ? under(s, STRETCHES[i]!.kind) : undefined);
-    let before = 0;
-    STRETCHES.forEach(({ from, to, kind }, i) => {
-      const steps = kind === "arch" ? 7 : Math.max(1, Math.ceil(((to - from) * OUTLINES[1]!.total) / 11));
-      const columns = Array.from({ length: steps + 1 }, (_, k) => mix(from, to, k / steps));
-      const wallAt = (s: number, v: number) => {
-        const [low, high] = [under(s, kind), soleTop(OUTLINES[side]!.at(s).z)];
-        if (kind !== "tread") return block(side, s, mix(low, high, v));
-        // A corner halfway, level with the cuts on either side, so no hairline gap opens beside them.
-        const step = mix(cutAt(i - 1, from) ?? cutAt(i + 1, to)!, cutAt(i + 1, to) ?? cutAt(i - 1, from)!, (s - from) / (to - from));
-        return block(side, s, v < 0.5 ? mix(low, step, v * 2) : mix(step, high, v * 2 - 1));
-      };
-      grid(columns, kind === "tread" ? [0, 0.5, 1] : [0, 1], wallAt, (s, v) => sheet.uv(BOXES.block, s, wallAt(s, v).y / HIGH), left, 4);
-      /** Under the sole: `v` 0 at its edge and 1 at its middle line. */
-      const below = (s: number, v: number, y: number) => {
-        const edge = block(side, s, y);
-        const middle = new Vector3(0, y, edge.z);
-        const reach = Math.max(1, edge.distanceTo(middle));
-        return edge.lerp(middle, v < 0.5 ? Math.min(0.75, 20 / reach) * v * 2 : 1);
-      };
-      if (kind === "notch") {
-        // A slot 20 mm deep, closed at its inner end.
-        grid(columns, [0, 0.499], (s, v) => below(s, v, NOTCH.deep), flat, left === false, ++own);
-        grid(columns, [0, 1], (s, v) => below(s, 0.499, mix(NOTCH.deep, 0, v)), flat, left === false, ++own);
-        grid(columns, [0, 1], (s, v) => (v ? below(s, 1, 0) : below(s, 0.499, 0)), flat, left === false, ++own);
-      } else grid(columns, [0, 1], (s, v) => below(s, v, under(s, kind)), flat, left === false, ++own);
-      // The upright faces where the height steps.
-      const start = under(from + 1e-6, kind);
-      if (i > 0 && Math.abs(start - before) > 0.1) {
-        const reach = kind === "arch" || STRETCHES[i - 1]!.kind === "arch" ? 1 : 0.499;
-        grid([0, reach], [before, start], (v, y) => below(from, v, y), (v, y) => sheet.uv(BOXES.tread, v, y / 50), left === false, ++own);
-      }
-      before = under(to - 1e-6, kind);
-    });
+    tread({ grid, side, outline: OUTLINES[1]!, stretches: STRETCHES, block: (s, y) => block(side, s, y), top: (s) => soleTop(OUTLINES[side]!.at(s).z), notch: NOTCH.deep, archRoof, uvSide: (s, y) => sheet.uv(BOXES.block, s, y / 50), uvUnder: (u, v) => sheet.uv(BOXES.tread, v, u), own: () => ++own });
 
     const insole = (u: number, v: number) => {
       const p = OUTLINES[side]!.at(u).addScaledVector(OUTLINES[side]!.out(u), -10);
