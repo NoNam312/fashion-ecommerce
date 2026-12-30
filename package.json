@@ -18,6 +18,8 @@
     "reflections": "node --no-warnings scripts/reflections.mjs",
     "catalogue": "node --no-warnings scripts/catalogue.ts",
     "board": "node --no-warnings scripts/board.ts",
+    "models:optimise": "node --no-warnings scripts/models/run-optimise.ts",
+    "models:check": "node --no-warnings scripts/models/run-check.ts",
     "models:test": "node scripts/test-garments.ts",
     "models:drape": "node --no-warnings --import ./scripts/drape/register.mjs scripts/drape/build.ts"
   },
@@ -38,6 +40,7 @@
     "@types/three": "0.188.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
+    "meshoptimizer": "1.1.1",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2"

@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { AnimationMixer, Vector3, type Bone, type BufferAttribute, type Object3D, type SkinnedMesh } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, it } from "vitest";
 import { TEST_GARMENTS, type Garment } from "@/lib/garments";
+import { readShape } from "../../scripts/models/glb";
 import { attachToSkeleton } from "./garments";
 import { IDLE_SECONDS, breathAt, createBaseIdle } from "./idle/base";
 import { Gaze } from "./idle/gaze";
@@ -17,17 +17,7 @@ const FRAME = 1 / 60;
 const SLICES = 60;
 const TROUSERS = "faded-baggy-jeans";
 
-async function read(url: string) {
-  const file = await readFile(`public${url}`);
-  // Node cannot decode images, and this only looks at shape and weights.
-  const length = file.readUInt32LE(12);
-  const json = JSON.parse(file.toString("utf8", 20, 20 + length));
-  json.materials = json.materials.map(() => ({}));
-  for (const key of ["images", "textures", "samplers", "extensionsUsed", "extensionsRequired"]) delete json[key];
-  file.write(JSON.stringify(json).padEnd(length), 20);
-  const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
-  return (await new GLTFLoader().parseAsync(buffer, "")).scene;
-}
+const read = async (url: string) => readShape(await readFile(`public${url}`));
 
 type Worn = { mesh: SkinnedMesh; sway: Sway; vertices: number[]; push?: Push };
 

@@ -1,14 +1,11 @@
 import type { Object3D } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadGlb } from "./loader";
 import { loadReflections } from "./reflections";
 
 /**
  * Starts loading what the first look needs while the character is still being built, instead of afterwards.
  * Each thing is handed over once, because whoever takes it changes it and throws it away when done.
  */
-
-const loader = new GLTFLoader();
-const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(url)).scene;
 
 const models = new Map<string, Promise<Object3D>>();
 let reflections: ReturnType<typeof loadReflections> | undefined;
@@ -20,14 +17,14 @@ function hold<T>(promise: Promise<T>) {
 }
 
 export function startLoading(urls: readonly string[]) {
-  for (const url of urls) if (!models.has(url)) models.set(url, hold(load(url)));
+  for (const url of urls) if (!models.has(url)) models.set(url, hold(loadGlb(url)));
   reflections ??= hold(loadReflections());
 }
 
 export function takeModel(url: string) {
   const early = models.get(url);
   models.delete(url);
-  return early ?? load(url);
+  return early ?? loadGlb(url);
 }
 
 export function takeReflections() {

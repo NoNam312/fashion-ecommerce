@@ -14,9 +14,9 @@ import {
   SkinnedMesh,
   Vector3,
 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it, vi } from "vitest";
 import { TEST_GARMENTS, type Garment } from "@/lib/garments";
+import { readShape } from "../../scripts/models/glb";
 import { jointAt, type Region } from "./skeleton";
 import { Wardrobe, attachToSkeleton, type LoadModel } from "./garments";
 import { IDLE_SECONDS, breathAt, createBaseIdle } from "./idle/base";
@@ -26,17 +26,7 @@ import { Reactions } from "./reactions";
 import { createStandIn } from "./standIn";
 import { Turn } from "./turn";
 
-const readGlb: LoadModel = async (url) => {
-  const file = await readFile(`public${url}`);
-  // Node cannot decode images, and these tests only look at shape and weights, so load without textures.
-  const jsonLength = file.readUInt32LE(12);
-  const json = JSON.parse(file.toString("utf8", 20, 20 + jsonLength));
-  json.materials = json.materials.map(() => ({ doubleSided: true }));
-  for (const key of ["images", "textures", "samplers", "extensionsUsed", "extensionsRequired"]) delete json[key];
-  file.write(JSON.stringify(json).padEnd(jsonLength), 20);
-  const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
-  return (await new GLTFLoader().parseAsync(buffer, "")).scene;
-};
+const readGlb: LoadModel = async (url) => readShape(await readFile(`public${url}`));
 
 const garment = (slug: string, slot: Garment["slot"] = "top", hides: Region[] = ["torso"]): Garment => ({
   slug,

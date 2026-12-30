@@ -5,6 +5,7 @@ import { DoubleSide, Group, MeshStandardMaterial, Skeleton, SkinnedMesh, Vector3
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BONE_NAMES, createBones, jointAt, mirrorName } from "../src/fitroom/skeleton.ts";
+import { optimise } from "./models/optimise.ts";
 import {
   Tube,
   buildPanel,
@@ -370,8 +371,8 @@ for (const [slug, { colour, build }] of Object.entries(GARMENTS)) {
   scene.updateMatrixWorld(true);
   mesh.bind(new Skeleton(boneOrder.map((name) => bones.get(name)!)));
 
-  const glb = (await new GLTFExporter().parseAsync(scene, { binary: true })) as ArrayBuffer;
-  await writeFile(`${OUT}/${slug}.glb`, Buffer.from(glb));
+  const glb = await optimise(new Uint8Array((await new GLTFExporter().parseAsync(scene, { binary: true })) as ArrayBuffer));
+  await writeFile(`${OUT}/${slug}.glb`, glb);
   const bad = [...mesh.geometry.getAttribute("position").array].filter((value) => !Number.isFinite(value)).length;
   console.log(`${slug}: ${mesh.geometry.index!.count / 3} triangles, ${Math.round(glb.byteLength / 1024)} KB${bad ? `, ${bad} BAD VALUES` : ""}`);
 }

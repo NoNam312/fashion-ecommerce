@@ -1,8 +1,8 @@
 import { Group, Material, Mesh, Skeleton, SkinnedMesh, Texture, Vector4, type Bone, type Object3D } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Garment } from "@/lib/garments";
 import { sharesLayer, type Slot, type SlotStatus } from "@/store/outfit";
 import { UNCOVERED, loosen, type Springs } from "./idle/springs";
+import { loadGlb } from "./loader";
 import type { Region } from "./skeleton";
 
 /** How many loaded garments to keep, so going back to a recent one is instant. */
@@ -13,9 +13,6 @@ const TUCKED = 0.015;
 const INSIDE = new Vector4(0, 0, 0.005, 0.005);
 
 export type LoadModel = (url: string) => Promise<Object3D>;
-
-const loader = new GLTFLoader();
-const loadGlb: LoadModel = async (url) => (await loader.loadAsync(url)).scene;
 
 /** Points a garment at the avatar's bones, so it moves with the body. Its own bones are dropped. */
 export function attachToSkeleton(model: Object3D, avatarBones: ReadonlyMap<string, Bone>): Group {

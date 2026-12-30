@@ -10,11 +10,19 @@ One part at a time. Each part is checked, committed and pushed before the next s
 | **2. Stage** ✅ | Canvas loaded client-side only, neutral lights, a stand-in figure built in code on the final skeleton, still image when WebGL is missing | The figure renders, and the page still works with WebGL off | Agree the bone names (`skeleton.md`) before Part 6 |
 | **3. Life** ✅ | Base idle and cursor gaze in one per-frame update, reduced motion, pause when hidden | The figure is never frozen, and gaze is clamped and smooth | – |
 | **4. Swapping** ✅ | Outfit store, garment load, rebind by bone name, cache and dispose | Test garments swap mid-animation without a gap | – |
-| **5. Model checks** | `pnpm models:optimise` and `pnpm models:check` | A model that breaks a budget or bone name fails the check | – |
+| **5. Model checks** ✅ | `pnpm models:optimise` and `pnpm models:check` | A model that breaks a budget or bone name fails the check | – |
 | **6. Real avatar** | Realistic body modelled and rigged in Blender replaces the stand-in. The biker helmet already exists in code (`helmet.ts`) in all three finishes; refine or remodel it to match | It passes `models:check` with idle and gaze working | Who models it (design chosen: `concepts/character.html`) |
 | **7. Real garments** | 2 tops and 1 bottom from real listings, hours recorded in `garment-log.md` | The phase exit test passes | Chosen listings, samples, who makes them |
 
 Parts 2 to 5 are code and use stand-in shapes, which are for development only and must never appear as products. Parts 6 and 7 cannot be finished in code alone, so start their decisions early.
+
+## Shrinking and checking models
+
+- `pnpm models:optimise` packs each garment's shape with meshopt. Files come out about 30% smaller, with no point moved by more than about a tenth of a millimetre. Files already packed are left alone, and `models:drape` and `models:test` pack what they write.
+- `pnpm models:check` passes or fails every GLB in `public/models`: file size, triangles, materials, texture size, bone names, rest pose, skin weights, and whether it was shrunk. `pnpm test` runs the same check. The limits are in `scripts/models/check.ts`.
+- Sizes stay in real metres, because the loose cloth in `springs.ts` is worked out from them. Do not switch to a tool that rescales positions.
+- Textures stay WebP. KTX2 would use less graphics memory but make the downloads bigger, so look at it again if real phones run short of memory.
+- Textures may be up to 2048 px, as approved in the fabric pass.
 
 ## Garments from listings, pass by pass
 

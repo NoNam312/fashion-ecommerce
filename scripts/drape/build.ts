@@ -11,6 +11,7 @@ import { baggyJeans, camoCargos, doubleKneeJeans, flameTee, longSleeve, starTee,
 import { pressFolds } from "./folds.ts";
 import { refine, sew, type Cloth } from "./pattern.ts";
 import { createBody, settle } from "./simulate.ts";
+import { optimise } from "../models/optimise.ts";
 
 const OUT = "public/models/test";
 const CACHE = "node_modules/.cache/drape";
@@ -169,8 +170,9 @@ for (const design of [baggyJeans(), longSleeve(), zipHoodie(), zipHoodie(true), 
   mesh.bind(new Skeleton(boneOrder.map((name) => bones.get(name)!)));
   const plain = (await new GLTFExporter().parseAsync(scene, { binary: true })) as ArrayBuffer;
   const glb = painted ? addTextures(Buffer.from(plain), images, Boolean(design.studs || design.star || design.metal), design.finish) : Buffer.from(plain);
-  await writeFile(`${OUT}/${slug}.glb`, glb);
+  const small = await optimise(glb);
+  await writeFile(`${OUT}/${slug}.glb`, small);
   for (const [name, image] of Object.entries(images)) await writeFile(`${CACHE}/${slug}-${name}.webp`, image);
   const sizes = Object.entries(images).map(([name, image]) => `${name} ${Math.round(image.length / 1024)}`);
-  console.log(`${slug}: ${mesh.geometry.index!.count / 3} triangles, ${Math.round(glb.length / 1024)} KB${sizes.length ? ` (${sizes.join(", ")})` : ""}`);
+  console.log(`${slug}: ${mesh.geometry.index!.count / 3} triangles, ${Math.round(small.length / 1024)} KB${sizes.length ? ` (${sizes.join(", ")})` : ""}`);
 }

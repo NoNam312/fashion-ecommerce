@@ -154,7 +154,7 @@ Spring bones that exist only on a garment (strings, hems) are the exception: att
 |---|---|
 | Avatar | 35k triangles |
 | Garment | 15k triangles, 1 material, 1024 px textures (2048 for hero prints) |
-| Garment file | 1.5 MB after meshopt and KTX2 |
+| Garment file | 1.5 MB after meshopt, with WebP textures |
 | First 3D load | 5 MB including default outfit |
 | Frame rate | 60 fps on a laptop, 30+ on a mid-range phone |
 
