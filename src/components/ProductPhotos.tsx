@@ -11,7 +11,8 @@ export function ProductPhotos({ name, photos }: { name: string; photos: readonly
             src={src}
             alt={`${name}, ${label}`}
             fill
-            unoptimized
+            sizes="(min-width: 75rem) 60vw, 90vw"
+            quality={90}
             preload={i === 0}
             className="object-contain"
           />

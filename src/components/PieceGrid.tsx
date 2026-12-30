@@ -63,8 +63,8 @@ export function PieceGrid({ pieces }: { pieces: readonly Listing[] }) {
                   src={piece.photo}
                   alt={`${piece.name}, laid flat`}
                   fill
-                  // The optimiser keeps its copy for hours, so a replaced photo would not show.
-                  unoptimized
+                  sizes="(min-width: 75rem) 24vw, 40vw"
+                  quality={90}
                   className="object-contain"
                 />
               </Link>
