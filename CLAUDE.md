@@ -9,7 +9,7 @@ It does **not** answer "will this fit my body?" Never write copy or UI that impl
 
 ## Status
 
-Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Update this line when a phase's exit test passes. Do not start work from a later phase early.
+Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Update this line when a phase's exit test passes. Do not start work from a later phase early. The owner brought product pages (`/p/[slug]`) forward from Phase 2 on 2026-12-30; the cart, prices and checkout still wait.
 
 ## Non-negotiables
 
@@ -28,7 +28,7 @@ Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Upda
 - Choosing an item swaps it at once, the character reacts, and the scene shifts to that item's vibe.
 - Drag to turn the character. Scroll or pinch to zoom, limited to full body through to torso.
 - A running outfit list shows each piece, size picker, price and total, with "Add fit to cart".
-- The fit room opens in **Studio** light (white, deeper contrast). **Vibe** (coloured, moody) comes in Phase 1. **True colour** (neutral white light, plain backdrop) is one tap away and is the default on product pages.
+- **True colour** (neutral white light, plain backdrop) is the default everywhere. **Studio** light (white, deeper contrast) is one tap away. **Vibe** (coloured, moody) comes in Phase 1.
 - The outfit lives in the URL (`?top=slug&bottom=slug`), so any fit can be shared as a link.
 - "Randomise" builds a fit from pieces tagged with the same vibe.
 

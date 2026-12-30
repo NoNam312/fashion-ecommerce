@@ -5,7 +5,7 @@ const card = (page: Page, name: string) => page.getByRole("listitem").filter({ h
 
 test("lists approved pieces only, and keeps supplier details private", async ({ page, request }) => {
   await page.goto("/");
-  await expect(page.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("listitem")).toHaveCount(3);
   await expect(card(page, "Photo-only hoodie")).toContainText("Photos only for now");
   await expect(page.getByText("Waiting jeans")).toHaveCount(0);
   const html = await (await request.get("/")).text();
@@ -36,7 +36,7 @@ test("the character stays on screen and puts on the piece you choose", async ({ 
   await wear.click();
   await expect(wear).toHaveText("Take off");
   // Moving away, or tapping something else, hides it again, even straight after a click.
-  const other = card(page, "Photo-only hoodie").getByRole("img");
+  const other = isMobile ? page.getByRole("heading", { name: "The pieces" }) : card(page, "Photo-only hoodie").getByRole("img");
   await (isMobile ? other.tap() : other.hover());
   await expect(wear).toHaveCSS("opacity", "0");
   await expect(card(page, "Photo-only hoodie").getByRole("button")).toHaveCount(0);

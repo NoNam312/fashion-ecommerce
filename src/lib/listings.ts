@@ -1,6 +1,6 @@
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { SLOTS, type Slot } from "@/store/outfit";
+import { SLOTS, sharesLayer, type Slot } from "@/store/outfit";
 import { TEST_GARMENTS } from "./garments";
 import { previewing } from "./preview";
 
@@ -10,11 +10,31 @@ export type Listing = {
   name: string;
   slot: Slot;
   sizes: string[];
+  vibes: string[];
+  /** Where the main photo is served from. */
+  photo: string;
   /** The 3D model, once there is one. Without it the piece is photos only. */
   modelUrl?: string;
 };
 
-type Item = { slug: string; name: string; slot: Slot; sizes: string[]; status: string; photos: { main: string } };
+/** Garment measurements in centimetres, by size, then by part. */
+export type SizeChart = Record<string, Record<string, number>>;
+export type Photo = { id: string; label: string; src: string };
+/** Everything a product page shows. */
+export type Product = Listing & { colours: string[]; material: string | null; chart: SizeChart | null; photos: Photo[] };
+
+type Item = {
+  slug: string;
+  name: string;
+  slot: Slot;
+  sizes: string[];
+  vibes?: string[];
+  colours?: string[];
+  material?: string | null;
+  sizeChartCm?: SizeChart | null;
+  status: string;
+  photos: Record<string, string> & { main: string };
+};
 
 /** Pieces the owner has approved on the board. A preview only: the real shop reads Postgres from Phase 2. */
 async function approved(): Promise<Item[]> {
@@ -36,23 +56,71 @@ async function approved(): Promise<Item[]> {
   return items.filter((item): item is Item => item?.status === "approved");
 }
 
+/** The address changes whenever the file does, so a browser never shows an old copy of a replaced photo. */
+async function photoSrc({ slug, photos }: Item, id: string) {
+  const file = await stat(join(/* turbopackIgnore: true */ process.cwd(), photos[id]!)).catch(() => undefined);
+  return `/api/listing-photo/${slug}?photo=${id}&v=${Math.round(file?.mtimeMs ?? 0)}`;
+}
+
+async function toListing(item: Item): Promise<Listing> {
+  const { slug, name, slot, sizes, vibes = [] } = item;
+  const garment = TEST_GARMENTS.find((each) => each.slug === slug);
+  return { slug, name, slot, sizes, vibes, photo: await photoSrc(item, "main"), ...(garment && { modelUrl: garment.modelUrl }) };
+}
+
 /** Pieces the character can wear come first, then from the top of the body down. */
 export async function readListings(): Promise<Listing[]> {
-  const items = await approved();
-  return items
-    .map(({ slug, name, slot, sizes }) => {
-      const garment = TEST_GARMENTS.find((each) => each.slug === slug);
-      return { slug, name, slot, sizes, ...(garment && { modelUrl: garment.modelUrl }) };
-    })
+  const listings = await Promise.all((await approved()).map(toListing));
+  return listings
     .sort(
       (a, b) =>
         Number(!a.modelUrl) - Number(!b.modelUrl) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || a.name.localeCompare(b.name),
     );
 }
 
-/** The supplier's main photo. For our own eyes while building: these are never published. */
-export async function readListingPhoto(slug: string): Promise<Buffer | undefined> {
+const PHOTO_ORDER = ["main", "back", "detail", "colour", "worn"];
+const kind = (id: string) => PHOTO_ORDER.indexOf(id.split("-")[0]!);
+
+function photoLabel(id: string) {
+  if (id === "main") return "laid flat";
+  if (id === "back") return "the back";
+  if (id === "worn") return "worn";
+  return id.startsWith("colour-") ? `in ${id.slice("colour-".length).replaceAll("-", " ")}` : "close up";
+}
+
+export async function readProduct(slug: string): Promise<Product | undefined> {
   const item = (await approved()).find((each) => each.slug === slug);
   if (!item) return undefined;
-  return readFile(join(/* turbopackIgnore: true */ process.cwd(), item.photos.main)).catch(() => undefined);
+  return {
+    ...(await toListing(item)),
+    colours: item.colours ?? [],
+    material: item.material ?? null,
+    chart: item.sizeChartCm ?? null,
+    // Anything else, such as a picture of the whole listing, is for our own records.
+    photos: await Promise.all(
+      Object.keys(item.photos)
+        .filter((id) => kind(id) >= 0)
+        .sort((a, b) => kind(a) - kind(b) || a.localeCompare(b))
+        .map(async (id) => ({ id, label: photoLabel(id), src: await photoSrc(item, id) })),
+    ),
+  };
+}
+
+/** Pieces that can be worn with this one, closest in vibe first. */
+export function goesWith(piece: Listing, all: readonly Listing[]): Listing[] {
+  const shared = (other: Listing) => other.vibes.filter((vibe) => piece.vibes.includes(vibe)).length;
+  return all
+    .filter(({ slot }) => slot !== piece.slot && slot !== sharesLayer(piece.slot))
+    .sort((a, b) => shared(b) - shared(a))
+    .slice(0, 4);
+}
+
+/** One of the supplier's photos. For our own eyes while building: these are never published. */
+export async function readListingPhoto(slug: string, id = "main"): Promise<{ data: Buffer; type: string } | undefined> {
+  const item = (await approved()).find((each) => each.slug === slug);
+  const path = item && kind(id) >= 0 && Object.hasOwn(item.photos, id) ? item.photos[id] : undefined;
+  if (!path) return undefined;
+  const type = /\.jpe?g$/i.test(path) ? "image/jpeg" : /\.webp$/i.test(path) ? "image/webp" : "image/png";
+  const data = await readFile(join(/* turbopackIgnore: true */ process.cwd(), path)).catch(() => undefined);
+  return data && { data, type };
 }

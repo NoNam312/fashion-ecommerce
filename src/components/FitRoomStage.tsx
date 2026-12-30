@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { Component, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Garment } from "@/lib/garments";
 import { useStage } from "@/store/stage";
@@ -45,6 +46,8 @@ class SceneBoundary extends Component<{ onError: () => void; children: ReactNode
 }
 
 export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
+  // Everywhere but the opening screen, the character stands beside the pieces from the start.
+  const beside = usePathname() !== "/";
   const canRender = useSyncExternalStore(neverChanges, hasWebGL, () => undefined);
   const { live, setLive } = useStage();
   const [lost, setLost] = useState<"failed" | "context">();
@@ -57,6 +60,7 @@ export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
         role="img"
         aria-label="A figure in a full-face biker helmet and dark undersuit, standing and facing you"
         data-stage={live ? "live" : "poster"}
+        data-photos-only={(!live && (lost || canRender === false)) || undefined}
         className="relative size-full overflow-hidden"
       >
         <div data-figure className="opening-figure">
@@ -80,6 +84,7 @@ export function FitRoomStage({ garments }: { garments: readonly Garment[] }) {
             >
               <Scene
                 garments={garments}
+                beside={beside}
                 onReady={() => setLive(true)}
                 onLost={() => {
                   setLost("context");

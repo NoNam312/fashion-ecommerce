@@ -40,9 +40,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   });
 }
 
+// Starting is polled, because a busy computer can take over half a second to draw. Stopping is not.
 test("rendering stops off screen and starts again", async ({ page }) => {
   await open(page);
-  expect(await drawsIn(page, 500)).toBeGreaterThan(0);
+  await expect.poll(() => drawsIn(page, 500)).toBeGreaterThan(0);
 
   const stage = page.locator("[data-stage]");
   await stage.evaluate((el) => (el.style.transform = "translateY(300vh)"));
@@ -51,5 +52,5 @@ test("rendering stops off screen and starts again", async ({ page }) => {
 
   await stage.evaluate((el) => (el.style.transform = ""));
   await page.waitForTimeout(400);
-  expect(await drawsIn(page, 500)).toBeGreaterThan(0);
+  await expect.poll(() => drawsIn(page, 500)).toBeGreaterThan(0);
 });

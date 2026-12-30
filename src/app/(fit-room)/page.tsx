@@ -1,9 +1,7 @@
 import type { CSSProperties } from "react";
-import { FitRoomStage } from "@/components/FitRoomStage";
 import { Listings } from "@/components/Listings";
 import { TestOutfitPanel } from "@/components/TestOutfitPanel";
 import { BRAND } from "@/lib/brand";
-import { TEST_GARMENTS } from "@/lib/garments";
 import { readListings } from "@/lib/listings";
 import { previewing } from "@/lib/preview";
 
@@ -13,12 +11,7 @@ export default async function FitRoomPage() {
   const pieces = await readListings();
 
   return (
-    <main className="fit-room relative overflow-x-clip text-[0.8125rem] leading-snug sm:text-sm">
-      <div className="fit-room-track">
-        <div className="fit-room-stage">
-          <FitRoomStage garments={previewing ? TEST_GARMENTS : []} />
-        </div>
-      </div>
+    <>
       <section className="opening">
         <h1 className="opening-name font-display">
           <span className="sr-only">{BRAND}</span>
@@ -52,6 +45,6 @@ export default async function FitRoomPage() {
         )}
       </section>
       {pieces.length > 0 && <Listings pieces={pieces} />}
-    </main>
+    </>
   );
 }

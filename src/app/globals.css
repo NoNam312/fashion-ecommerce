@@ -131,13 +131,9 @@ body {
   aspect-ratio: 1;
 }
 
-.listing-wear {
-  position: absolute;
-  bottom: 0.75rem;
-  left: 50%;
+.pill {
   min-width: 7rem;
   padding: 0.7rem 1.4rem;
-  translate: -50% 0;
   cursor: pointer;
   border: 1px solid var(--ink);
   border-radius: 999px;
@@ -145,14 +141,32 @@ body {
   color: var(--backdrop);
 }
 
-.listing-wear[data-worn] {
+.pill[data-worn] {
   background: var(--backdrop);
   color: var(--ink);
 }
 
-.listing-wear:focus-visible {
+.pill:focus-visible,
+.piece-link:focus-visible,
+.quiet-link:focus-visible,
+.product-photos:focus-visible,
+.size-choice:has(:focus-visible),
+.light-choice:has(:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
+}
+
+.listing-wear {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.piece-link:hover,
+.quiet-link {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* Hidden until someone points at the piece, taps it or tabs to it (see Listings.tsx). Hidden, it can't be pressed by accident. */
@@ -170,6 +184,162 @@ body {
 
   .listing-card:not([data-pointed], :has(:focus-visible)) .listing-wear {
     translate: -50% 0.6rem;
+  }
+}
+
+/* Product pages: photos, then the details, then the character where it already stood. */
+.product {
+  min-height: 100svh;
+}
+
+.product-nav {
+  display: flex;
+  align-items: baseline;
+  gap: 2rem;
+  padding: var(--pad) 0 4rem;
+}
+
+.product-columns {
+  display: grid;
+  gap: 3rem clamp(2rem, 4vw, 4rem);
+}
+
+.product-photos {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+
+.product-photos li {
+  position: relative;
+  flex: 0 0 min(100%, 58svh);
+  aspect-ratio: 1;
+  scroll-snap-align: start;
+}
+
+.product-title {
+  font-size: clamp(2.25rem, 3.4vw, 3.5rem);
+  font-weight: 350;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.product-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-top: 1.75rem;
+}
+
+.product-try:not([data-ready]) {
+  visibility: hidden;
+}
+
+.light-choice {
+  cursor: pointer;
+  padding: 0.35rem 0;
+  color: var(--ink-muted);
+  border-bottom: 1px solid transparent;
+}
+
+.light-choice:has(:checked) {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.size-choice {
+  min-width: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.size-choice:hover {
+  border-color: var(--ink);
+}
+
+.size-choice:has(:checked) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--backdrop);
+}
+
+.size-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.size-table :is(th, td) {
+  padding: 0.5rem 1rem 0.5rem 0;
+  font-weight: 400;
+  text-align: left;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+}
+
+.size-table thead th {
+  color: var(--ink-muted);
+}
+
+.size-table [data-chosen] :is(th, td) {
+  font-weight: 650;
+  border-color: var(--ink);
+}
+
+.product-facts {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 0.9rem 1rem;
+  margin-top: 2.5rem;
+}
+
+.product-facts dt {
+  color: var(--ink-muted);
+}
+
+@media (min-aspect-ratio: 1/1) and (min-width: 75rem) {
+  .product-columns {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+    align-items: start;
+  }
+
+  .product-photos {
+    display: grid;
+    gap: 2rem;
+    overflow: visible;
+  }
+
+  .product-info {
+    position: sticky;
+    top: var(--pad);
+  }
+
+  .product .listing-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Without the 3D there is no character, so the photos and details take its place. */
+.fit-room:has(.product) .opening-still {
+  display: none;
+}
+
+.fit-room:has([data-photos-only]) .product {
+  padding-right: var(--pad);
+}
+
+.fit-room:has([data-photos-only]) .product-try {
+  display: none;
+}
+
+/* With no character beside them, the photos would otherwise grow taller than the screen. */
+@media (min-aspect-ratio: 1/1) {
+  .fit-room:has([data-photos-only]) .product-photos li {
+    max-height: 82svh;
   }
 }
 
@@ -204,9 +374,34 @@ body {
     margin-top: 2.5rem;
   }
 
-  /* Tabbing to a button never leaves it hidden behind the character. */
-  .listing-wear {
+  /* Tabbing or jumping to something never leaves it hidden behind the character. */
+  .listing :is(a, button, label, input, h2) {
     scroll-margin-top: calc(var(--stand) + 1rem);
+  }
+
+  .product {
+    padding: 0 0 6rem;
+  }
+
+  .product-body {
+    padding: 0 var(--pad);
+  }
+
+  .product-nav {
+    padding: 1.5rem 0;
+  }
+
+  /* The next photo peeks in, so it is clear there are more. */
+  .product-photos {
+    margin-right: calc(-1 * var(--pad));
+  }
+
+  .product-photos li {
+    flex-basis: 82%;
+  }
+
+  .fit-room:has([data-photos-only]) .product {
+    padding-right: 0;
   }
 
   .listing-figure {

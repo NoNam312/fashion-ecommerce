@@ -1,0 +1,21 @@
+{
+  "slug": "test-shorts",
+  "name": "Test shorts",
+  "slot": "bottom",
+  "status": "approved",
+  "sizes": [
+    "S",
+    "M",
+    "L"
+  ],
+  "source": {
+    "url": "https://supplier.test/secret"
+  },
+  "costCents": 4321,
+  "photos": {
+    "main": "public/fit-room-poster.png"
+  },
+  "vibes": [
+    "street"
+  ]
+}

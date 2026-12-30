@@ -15,6 +15,8 @@ import { useTurnControl } from "./useTurnControl";
 
 type Props = {
   garments: readonly Garment[];
+  /** Stay beside the pieces, instead of moving there as the opening screen scrolls away. */
+  beside: boolean;
   onReady: () => void;
   onLost: () => void;
 };
@@ -71,7 +73,7 @@ type Box = { left: number; top: number; width: number; height: number };
  * one beside the pieces, moving between them as the page scrolls. The canvas fills the whole screen so shadows are
  * never cut off, and shifting the view (not the figure) keeps the perspective straight.
  */
-function Framing({ arrival, reducedMotion }: { arrival: Arrival; reducedMotion: boolean }) {
+function Framing({ arrival, reducedMotion, beside }: { arrival: Arrival; reducedMotion: boolean; beside: boolean }) {
   const size = useThree((state) => state.size);
   const get = useThree((state) => state.get);
   const boxes = useRef<[Box, Box]>(undefined);
@@ -80,7 +82,7 @@ function Framing({ arrival, reducedMotion }: { arrival: Arrival; reducedMotion: 
   const frame = useCallback(() => {
     if (!boxes.current) return;
     const { camera, size, gl } = get();
-    const scrolled = MathUtils.smoothstep(window.scrollY / size.height, 0.05, 0.95);
+    const scrolled = beside ? 1 : MathUtils.smoothstep(window.scrollY / size.height, 0.05, 0.95);
     // With reduced motion the character changes place in one step instead of travelling.
     const along = reducedMotion ? Math.round(scrolled) : scrolled;
     if (along === shown.current) return;
@@ -98,12 +100,13 @@ function Framing({ arrival, reducedMotion }: { arrival: Arrival; reducedMotion: 
     grip.style.top = `${at("top")}px`;
     grip.style.width = `${at("width") * 0.24}px`;
     grip.style.height = `${at("height")}px`;
-  }, [get, arrival, reducedMotion]);
+  }, [get, arrival, reducedMotion, beside]);
 
   useLayoutEffect(() => {
     const { gl, invalidate } = get();
     const stage = gl.domElement.closest("[data-stage]");
     const view = gl.domElement.getBoundingClientRect();
+    // Where it comes in from on a product page is worked out from the place it will stand.
     const [opening, listing] = ["[data-figure]", "[data-figure-listing]"].map((name) => {
       const box = stage?.querySelector(name)?.getBoundingClientRect();
       return box && { left: box.left - view.left, top: box.top - view.top, width: box.width, height: box.height };
@@ -112,16 +115,17 @@ function Framing({ arrival, reducedMotion }: { arrival: Arrival; reducedMotion: 
     boxes.current = [opening, listing];
     shown.current = -1;
     // Half the figure's width past the right edge. The figure is about 2.17 m from top to bottom of the box.
-    arrival.startFrom(((size.width - (opening.left + opening.width / 2)) / opening.height) * 2.17 + 0.5);
+    const first = beside ? listing : opening;
+    arrival.startFrom(((size.width - (first.left + first.width / 2)) / first.height) * 2.17 + 0.5);
     frame();
     invalidate();
-  }, [get, size, arrival, frame]);
+  }, [get, size, arrival, frame, beside]);
 
   useFrame(frame);
   return null;
 }
 
-export default function Scene({ garments, onReady, onLost }: Props) {
+export default function Scene({ garments, beside, onReady, onLost }: Props) {
   const maxPixelRatio = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
 
   const frame = useRef<HTMLDivElement>(null);
@@ -154,7 +158,7 @@ export default function Scene({ garments, onReady, onLost }: Props) {
           });
         }}
       >
-        <Framing arrival={arrival} reducedMotion={reducedMotion} />
+        <Framing arrival={arrival} reducedMotion={reducedMotion} beside={beside} />
         <Stage arrival={arrival} lights={<Lights detail={maxPixelRatio === 2 ? 2048 : 1024} arrival={arrival} turn={turn} />}>
           <Avatar reducedMotion={reducedMotion} finish={finish} garments={garments} turn={turn} onDressed={onDressed} />
         </Stage>

@@ -5,8 +5,8 @@ export type LightMode = "true" | "studio";
 
 type LightStore = { light: LightMode; setLight: (light: LightMode) => void };
 
-/** The owner chose studio for the fit room. Product pages must still start in true colour (Phase 2). */
+/** The owner chose true colour everywhere, so the clothes match their photos. */
 export const useLight = create<LightStore>((set) => ({
-  light: "studio",
+  light: "true",
   setLight: (light) => set({ light }),
 }));

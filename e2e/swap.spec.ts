@@ -37,13 +37,13 @@ test("a failed load says so and can be tried again", async ({ page }) => {
   await expect(status(page)).toContainText("Bottom: wearing Test shorts.");
 });
 
-test("starts in studio light, and true colour can be chosen", async ({ page }) => {
+test("starts in true colour, and studio light can be chosen", async ({ page }) => {
   await open(page);
-  await expect(page.getByRole("radio", { name: "Studio" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "True colour" })).toBeChecked();
   const canvas = page.locator("canvas");
   const before = await canvas.screenshot();
-  await page.getByText("True colour", { exact: true }).click();
-  await expect(page.getByRole("radio", { name: "True colour" })).toBeChecked();
+  await page.getByText("Studio", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Studio" })).toBeChecked();
   await page.waitForTimeout(300);
   expect((await canvas.screenshot()).equals(before)).toBe(false);
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "live");
