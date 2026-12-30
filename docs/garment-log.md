@@ -19,5 +19,6 @@ These are computer working times, start to finish, including waiting for answers
 | Both tees, own cuts | 2026-12-30 | about 1 h 30 min | `tee(cut)` | The first two tees shared one shape. Each now has its own size M cut from the listing: close suede, boxy cotton. |
 | Both tees, shorter | 2026-12-30 | about 10 min | `shorten()` | The chart length reached the crotch, which the owner found too long. Both are 6 cm shorter than the chart (65 and 66 cm), so the hem sits on the hips. |
 | Colour-block windbreaker | 2026-12-30 | about 2 h of work | New cut: `windbreaker()` | First jacket: elastic hem and cuffs, stand collar, cord piping. Listing says 100% polyester. Most of the time went on the thin crinkled cloth, which first looked like leather, and on the bunched cuffs. |
+| Both tees, arms stay in the sleeves | 2026-12-30 | about 45 min | `shortSleeves` in `src/lib/garments.ts` | When a new shirt went on, the arm came through at the armpit and the sleeve edge. The arm is now slimmer where a short sleeve hides it, and the sleeve check lifts from the shoulder with a softer elbow. Mark every later tee `shortSleeves`. |
 
 The tribal long sleeve and faded baggy jeans were made before this log started, so their times are not known.

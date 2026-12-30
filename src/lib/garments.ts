@@ -8,6 +8,8 @@ export type Garment = {
   modelUrl: string;
   /** Body parts to hide while this is worn, so skin never pokes through. */
   hides: readonly Region[];
+  /** The sleeves end above the elbow. The arms stay, but get slimmer where the sleeves hide them, so they never poke through. */
+  shortSleeves?: boolean;
   /**
    * Outer layers that are closed at the front: how far from the neck a top underneath still shows, in metres.
    * The rest of the top is not drawn down to the outer hem, so it can never poke through.
@@ -44,16 +46,16 @@ export const TEST_GARMENTS: readonly Garment[] = [
     name: "Suede star tee",
     slot: "top",
     modelUrl: "/models/test/suede-star-tee.glb",
-    // The sleeves end above the elbow, so the arms stay.
     hides: ["torso"],
+    shortSleeves: true,
   },
   {
     slug: "flame-panel-tee",
     name: "Flame panel tee",
     slot: "top",
     modelUrl: "/models/test/flame-panel-tee.glb",
-    // The sleeves end above the elbow, so the arms stay.
     hides: ["torso"],
+    shortSleeves: true,
   },
   {
     slug: "faded-zip-hoodie",

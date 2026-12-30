@@ -17,13 +17,14 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it, vi } from "vitest";
 import { TEST_GARMENTS, type Garment } from "@/lib/garments";
-import type { Region } from "./skeleton";
+import { jointAt, type Region } from "./skeleton";
 import { Wardrobe, attachToSkeleton, type LoadModel } from "./garments";
 import { IDLE_SECONDS, breathAt, createBaseIdle } from "./idle/base";
 import { Gaze } from "./idle/gaze";
 import { Springs, UNCOVERED, loosen, swayed } from "./idle/springs";
 import { Reactions } from "./reactions";
 import { createStandIn } from "./standIn";
+import { Turn } from "./turn";
 
 const readGlb: LoadModel = async (url) => {
   const file = await readFile(`public${url}`);
@@ -135,7 +136,23 @@ async function wearing(...slugs: string[]) {
       if (k > 0 && (k % 12 === 0 || (shrugged && k === 6))) check(`${slot} ${side} ${(k / 60).toFixed(1)}s${shrugged ? ` after a ${shrugged}s shrug` : ""}`);
     }
   };
-  return { figure, worn, posed, play, react };
+  /** Turns to show its back, glances over a shoulder and comes back. */
+  const turnRound = (check: (moment: string) => void) => {
+    const turn = new Turn(() => 0.5);
+    // Skips the wait before the first turn.
+    turn.apply(figure.group, figure.bones, 30);
+    for (let k = 1; turn.turning; k++) {
+      gaze.undo();
+      turn.undo(figure.bones);
+      mixer.update(1 / 60);
+      turn.apply(figure.group, figure.bones, 1 / 60);
+      gaze.lookAt(turn.look);
+      gaze.apply(figure.group, 1 / 60);
+      springs.update(figure.group, breathAt(action.time), 1 / 60);
+      if (k % 20 === 0) check(`turn ${(k / 60).toFixed(1)}s`);
+    }
+  };
+  return { figure, worn, posed, play, react, turnRound };
 }
 
 const trousers = ["faded-baggy-jeans", "vintage-wash-baggy-jeans", "ripped-double-knee-jeans", "zip-pocket-baggy-cargos", "ripped-camo-cargos"];
@@ -269,56 +286,136 @@ describe("attaching a garment", () => {
     expect(problems).toEqual([]);
   }, 30_000);
 
-  it.each(["suede-star-tee", "flame-panel-tee"])("keeps the arms inside the short sleeves of the %s through the whole idle and every reaction", async (slug) => {
-    const { figure, worn, posed, play, react } = await wearing(slug);
+  const shortSleeved = TEST_GARMENTS.filter(({ shortSleeves }) => shortSleeves).map(({ slug }) => slug);
+  it.each(shortSleeved)("never shows the arms through the short sleeves of the %s", async (slug) => {
+    const { figure, worn, posed, play, react, turnRound } = await wearing(slug);
+    figure.setHidden(new Set(), true);
     const arms = figure.meshes.filter((mesh) => /^(upper_arms|forearms)$/.test(mesh.userData.part));
-    expect(arms.length).toBeGreaterThan(0);
-    const poking: string[] = [];
-    let checked = 0;
-    // Only the cloth near the arms, which keeps this quick.
     const { attributes, index } = worn[0]!.mesh.geometry;
-    const sleeves: number[] = [];
+    // Cloth well below the sleeves is never in front of the arm. Leaving it out makes this much quicker.
+    const near: number[] = [];
+    const needed: boolean[] = [];
     for (let i = 0; i < index!.count; i += 3) {
       const corners = [0, 1, 2].map((c) => index!.getX(i + c));
-      if (corners.some((c) => Math.abs(attributes.position!.getX(c)) > 0.13 && attributes.position!.getY(c) > 1.02)) sleeves.push(...corners);
+      if (corners.every((c) => attributes.position!.getY(c) < 1)) continue;
+      near.push(...corners);
+      for (const c of corners) needed[c] = true;
     }
-    const look = (k: number | string) => {
-      const points = Array.from({ length: worn[0]!.mesh.geometry.getAttribute("position").count }, (_, i) => posed(worn[0]!, i));
+    const poking: string[] = [];
+    let checked = 0;
+    /** The sleeve itself, and not the body beside its seam, which gives with the arm. */
+    const names = worn[0]!.mesh.skeleton.bones.map(({ name }) => name);
+    const sleeve = Array.from({ length: attributes.position!.count }, (_, i) => {
+      let follows = 0;
+      for (let c = 0; c < 4; c++) if (/arm_[lr]$/.test(names[attributes.skinIndex!.getComponent(i, c)]!)) follows += attributes.skinWeight!.getComponent(i, c);
+      return follows > 0.9 ? Math.sign(attributes.position!.getX(i)) : 0;
+    });
+    // Where a point sits is measured on the figure at rest: a bent elbow brings the bare forearm level with the sleeve.
+    const [shoulder, hand] = [new Vector3(...jointAt("upper_arm_l")), new Vector3(...jointAt("hand_l"))];
+    const along = hand.sub(shoulder).normalize();
+    const place = (position: BufferAttribute, i: number) => {
+      const out = new Vector3().fromBufferAttribute(position, i);
+      out.setX(Math.abs(out.x)).sub(shoulder);
+      const t = out.dot(along);
+      out.addScaledVector(along, -t);
+      return { t, sector: Math.floor((Math.atan2(out.z, out.x) / Math.PI + 1) * 7.999), inwards: out.x / out.length() < -0.3 };
+    };
+    /** How far down the arm the sleeve reaches, all the way round: its edge is not level. */
+    const reach = new Array<number>(16).fill(0);
+    sleeve.forEach((side, i) => {
+      if (!side) return;
+      const { t, sector } = place(attributes.position as BufferAttribute, i);
+      reach[sector] = Math.max(reach[sector]!, t);
+    });
+    const hems = reach.map((t, k) => Math.min(t, reach[(k + 1) % 16]!, reach[(k + 15) % 16]!) - 0.01);
+    const look = (moment: number | string) => {
+      // Skinned meshes only notice that the figure has turned when this is called.
+      figure.group.updateMatrixWorld(true);
+      const toCharacter = figure.group.matrixWorld.clone().invert();
+      const points = Array.from({ length: attributes.position!.count }, (_, i) => (needed[i] ? posed(worn[0]!, i) : new Vector3(0, -1, 0)));
       const shell = new BufferGeometry().setFromPoints(points);
-      shell.setIndex(sleeves);
+      shell.setIndex(near);
       const cloth = new Mesh(shell, new MeshBasicMaterial({ side: DoubleSide }));
-      for (const side of ["l", "r"]) {
-        const [from, to] = ["upper_arm", "forearm"].map((name) => new Vector3().setFromMatrixPosition(figure.bones.get(`${name}_${side}`)!.matrixWorld)) as [Vector3, Vector3];
+      // The cloth cut into level slices, 2 mm apart, as lines seen from above. Made only for the heights that are needed.
+      const slab = (y: number) => Math.floor(y * 100);
+      const slabs = new Map<number, number[]>();
+      for (let i = 0; i < near.length; i += 3) {
+        const heights = [0, 1, 2].map((c) => points[near[i + c]!]!.y);
+        for (let s = slab(Math.min(...heights)); s <= slab(Math.max(...heights)); s++) {
+          const list = slabs.get(s);
+          if (list) list.push(i);
+          else slabs.set(s, [i]);
+        }
+      }
+      const slices = new Map<number, number[]>();
+      const slice = (height: number) => {
+        const key = Math.round(height * 500);
+        const y = key / 500 + 1e-6;
+        if (!slices.has(key)) {
+          const lines: number[] = [];
+          for (const i of slabs.get(slab(y)) ?? []) {
+            for (let c = 0; c < 3; c++) {
+              const [a, b] = [points[near[i + c]!]!, points[near[i + ((c + 1) % 3)]!]!];
+              if (a.y > y === b.y > y) continue;
+              const part = (y - a.y) / (b.y - a.y);
+              lines.push(a.x + (b.x - a.x) * part, a.z + (b.z - a.z) * part);
+            }
+          }
+          slices.set(key, lines);
+        }
+        return slices.get(key)!;
+      };
+      for (const side of [1, -1]) {
+        const [from, to] = ["upper_arm", "forearm"].map((name) =>
+          new Vector3().setFromMatrixPosition(figure.bones.get(`${name}_${side > 0 ? "l" : "r"}`)!.matrixWorld).applyMatrix4(toCharacter),
+        ) as [Vector3, Vector3];
         const down = to.clone().sub(from).normalize();
-        const along = points.filter(({ x }) => Math.sign(x) === Math.sign(from.x) && Math.abs(x) > Math.abs(from.x) + 0.02).map((at) => at.clone().sub(from).dot(down));
-        const hem = Math.max(...along.filter((t) => t < 0.24)) - 0.02;
         for (const arm of arms) {
-          const position = arm.geometry.getAttribute("position");
-          for (let i = 0; i < position.count; i += 2) {
+          const position = arm.geometry.getAttribute("position") as BufferAttribute;
+          for (let i = 0; i < position.count; i += 3) {
+            if (Math.sign(position.getX(i)) !== side) continue;
+            const { t, sector, inwards } = place(position, i);
+            const hem = hems[sector]!;
+            if (t < 0.03 || t > hem) continue;
+            // Facing the body, the edge of the sleeve rises to the armpit and the arm below it is bare.
+            if (t > 0.2 && inwards) continue;
             const at = arm.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i));
-            if (Math.sign(at.x) !== Math.sign(from.x)) continue;
-            const t = at.clone().sub(from).dot(down);
-            // From below the armpit to the hem of the sleeve on this side.
-            if (t < 0.09 || t > hem) continue;
-            const out = at.clone().sub(from.clone().addScaledVector(down, t)).normalize();
-            // The inside of the arm is open to the armpit.
-            if (out.x * Math.sign(from.x) < -0.3) continue;
+            const out = at.clone().sub(from);
+            out.addScaledVector(down, -out.dot(down)).normalize();
+            const lines = slice(at.y);
             checked++;
-            if (new Raycaster(at, out, 0, 0.2).intersectObject(cloth).length === 0) poking.push(`${k}: ${at.toArray().map((v) => v.toFixed(2))}`);
+            // Looks at this point from all round. Cloth has to be in the way.
+            const seen = Array.from({ length: 16 }, (_, k) => (k / 8) * Math.PI).some((angle) => {
+              const [dx, dz] = [Math.sin(angle), Math.cos(angle)];
+              if (dx * out.x + dz * out.z < 0.35) return false;
+              for (let l = 0; l < lines.length; l += 4) {
+                const [ax, az, bx, bz] = [lines[l]! - at.x, lines[l + 1]! - at.z, lines[l + 2]! - at.x, lines[l + 3]! - at.z];
+                const [a, b] = [ax * dz - az * dx, bx * dz - bz * dx];
+                if (a > 0 === b > 0) continue;
+                const part = a / (a - b);
+                if ((ax + (bx - ax) * part) * dx + (az + (bz - az) * part) * dz > 0) return false;
+              }
+              return true;
+            });
+            // A raised arm also shows a little way into the opening. That is fine while the sleeve is still outside it.
+            const inside = () =>
+              t > hem - 0.09 &&
+              [0, 0.01].some((up) => new Raycaster(at.clone().addScaledVector(down, -up), out, 0, 0.2).intersectObject(cloth).length > 0);
+            if (seen && !inside()) poking.push(`${moment}: ${(t * 100).toFixed(0)} cm down the ${side > 0 ? "left" : "right"} arm`);
           }
         }
       }
     };
     play(look);
     for (const side of ["left", "right"] as const) {
-      react("top", side, look);
-      react("bottom", side, look);
-      // A tee and a hoodie are never on together, so the shrug only reaches a tee that takes the hoodie's place halfway.
+      for (const slot of ["top", "bottom", "outer"] as const) react(slot, side, look);
+      // A tee that takes a hoodie's place cuts in on the shrug.
       for (const shrugged of [0.4, 1]) react("top", side, look, shrugged);
     }
-    expect(checked).toBeGreaterThan(100);
-    expect(poking).toEqual([]);
-  }, 30_000);
+    turnRound(look);
+    expect(checked).toBeGreaterThan(10_000);
+    expect([...new Set(poking)]).toEqual([]);
+  }, 60_000);
 
   it.each(trousers)("keeps the shoes from poking through the %s", async (slug) => {
     const { figure, worn, posed, play } = await wearing(slug);

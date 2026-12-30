@@ -63,7 +63,7 @@ type Options = {
   bones: ReadonlyMap<string, Bone>;
   /** Worn garments are added here. */
   body: Object3D;
-  setHidden: (regions: ReadonlySet<Region>) => void;
+  setHidden: (regions: ReadonlySet<Region>, shortSleeves?: boolean) => void;
   onStatus?: (slot: Slot, status: SlotStatus | undefined) => void;
   /** Moves the loose cloth. Without it garments only follow the body. */
   springs?: Springs;
@@ -151,7 +151,8 @@ export class Wardrobe {
       top.tuck.value.set(outer?.garment.closed ?? 0, hem + TUCKED, white ? 1 : 0);
       if (ring) top.grip.value.copy(ring).sub(INSIDE);
     }
-    this.options.setHidden(new Set([...this.worn.values()].flatMap(({ garment }) => garment.hides)));
+    const worn = [...this.worn.values()].map(({ garment }) => garment);
+    this.options.setHidden(new Set(worn.flatMap(({ hides }) => hides)), worn.some(({ shortSleeves }) => shortSleeves));
     this.trim();
   }
 

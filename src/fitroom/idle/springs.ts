@@ -193,6 +193,11 @@ function looseness(mesh: SkinnedMesh, slot: string) {
     if (arm < 0.05) bottom = Math.min(bottom, position!.getY(i));
     return arm;
   });
+  const alongArm = () => at.setX(Math.abs(at.x)).sub(SHOULDER).dot(ARM) / ARM.lengthSq();
+  let end = 0;
+  for (let i = 0; i < position!.count; i++) if (arms[i]! > 0.5) end = Math.max(end, (at.fromBufferAttribute(position!, i), alongArm()));
+  // The bare arm shows below a short sleeve and comes through it if the cloth swings far.
+  const give = end < 0.7 ? 0.3 : 1;
   for (let i = 0; i < position!.count; i++) {
     at.fromBufferAttribute(position!, i);
     const left = at.x > 0;
@@ -206,10 +211,9 @@ function looseness(mesh: SkinnedMesh, slot: string) {
     const trunk = 1 - arms[i]!;
     loose[i * 4] = trunk * smooth(1.2, bottom, at.y);
     loose[i * 4 + 3] = trunk * smooth(0.98, 1.24, at.y) * smooth(1.46, 1.34, at.y);
-    at.x = Math.abs(at.x);
-    const along = at.sub(SHOULDER).dot(ARM) / ARM.lengthSq();
+    const along = alongArm();
     // A cuff grips the wrist, so the sleeve swings most just above it.
-    loose[i * 4 + (left ? 1 : 2)] = arms[i]! * smooth(0.1, 0.6, along) * (1 - 0.65 * smooth(0.8, 1, along));
+    loose[i * 4 + (left ? 1 : 2)] = give * arms[i]! * smooth(0.1, 0.6, along) * (1 - 0.65 * smooth(0.8, 1, along));
   }
   // Where the hem sits, for anything that hangs out from under it.
   const [low, high] = [new Vector3(Infinity, 0, Infinity), new Vector3(-Infinity, 0, -Infinity)];

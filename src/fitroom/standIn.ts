@@ -1,6 +1,8 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   Group,
+  MathUtils,
   MeshStandardMaterial,
   Skeleton,
   SkinnedMesh,
@@ -156,6 +158,25 @@ const FOOT: Loft<BodyPart> = {
   parts: [{ part: "feet", until: Infinity }],
 };
 
+/** How much thinner the arm gets under a short sleeve, and where: full near the shoulder, none by the elbow. */
+const SLIM = { by: 0.35, from: 0.325, to: 0.235 };
+
+/** The arms as they are under a short sleeve. The cloth hides the difference, and no movement can push them through it. */
+function slimmed(full: BufferAttribute) {
+  const slim = full.clone();
+  const at = new Vector3();
+  for (let i = 0; i < full.count; i++) {
+    at.fromBufferAttribute(full, i);
+    const side = Math.sign(at.x);
+    at.setX(Math.abs(at.x)).sub(shoulder);
+    const t = at.dot(armDirection);
+    const middle = armDirection.clone().multiplyScalar(t);
+    at.lerp(middle, SLIM.by * MathUtils.smoothstep(-t, -SLIM.from, -SLIM.to)).add(shoulder);
+    slim.setXYZ(i, side * at.x, at.y, at.z);
+  }
+  return slim;
+}
+
 export function createStandIn(finish: Finish = DEFAULT_FINISH) {
   const bones = createBones();
   const group = new Group();
@@ -184,6 +205,13 @@ export function createStandIn(finish: Finish = DEFAULT_FINISH) {
     return mesh;
   });
 
+  const arms = meshes
+    .filter((mesh) => ["upper_arms", "forearms"].includes(mesh.userData.part))
+    .map(({ geometry }) => {
+      const full = geometry.getAttribute("position") as BufferAttribute;
+      return { geometry, full, slim: slimmed(full) };
+    });
+
   // The helmet is rigid, so it simply rides on the head bone.
   const helmet = createHelmet(finish);
   const [headX, headY, headZ] = jointAt("head");
@@ -194,7 +222,8 @@ export function createStandIn(finish: Finish = DEFAULT_FINISH) {
     group,
     helmet,
     /** Head and hands are always visible; anything else can be covered by a garment. */
-    setHidden(regions: ReadonlySet<Region>) {
+    setHidden(regions: ReadonlySet<Region>, shortSleeves = false) {
+      for (const { geometry, full, slim } of arms) geometry.setAttribute("position", shortSleeves ? slim : full);
       for (const mesh of meshes) mesh.visible = !(regions as ReadonlySet<BodyPart>).has(mesh.userData.part);
     },
     bones,
