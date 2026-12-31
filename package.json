@@ -24,10 +24,13 @@
     "models:shoes": "node --no-warnings --import ./scripts/drape/register.mjs scripts/shoes/build.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@react-three/fiber": "9.8.2",
+    "drizzle-orm": "0.45.4",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "stripe": "23.4.0",
     "three": "0.188.0",
     "zustand": "5.1.1"
   },

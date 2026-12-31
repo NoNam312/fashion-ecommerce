@@ -19,3 +19,6 @@ references/
 
 # Supplier links and costs. The repository is public, so these stay on this computer.
 catalogue/*.json
+
+# The test shop's orders, kept by the database that runs inside the app.
+.data/

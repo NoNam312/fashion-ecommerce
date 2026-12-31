@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Listing } from "@/lib/listings";
+import { money } from "@/lib/pricing";
 import { useStage } from "@/store/stage";
 import { WearButton } from "./WearButton";
 
@@ -76,6 +77,7 @@ export function PieceGrid({ pieces }: { pieces: readonly Listing[] }) {
               </Link>
             </h3>
             <p className="text-ink-muted">
+              {piece.price && <span className="block text-ink">{money(piece.price)}</span>}
               {range(piece.sizes)}
               {!piece.modelUrl && <span className="block">Photos only for now</span>}
             </p>

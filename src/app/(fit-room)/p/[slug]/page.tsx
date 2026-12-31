@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BuyPanel } from "@/components/BuyPanel";
+import { CartLink } from "@/components/CartLink";
 import { PieceGrid } from "@/components/PieceGrid";
 import { ProductPhotos } from "@/components/ProductPhotos";
-import { SizeGuide } from "@/components/SizeGuide";
 import { TryOn } from "@/components/TryOn";
 import { BRAND } from "@/lib/brand";
+import { DELIVERY } from "@/lib/delivery";
 import { goesWith, readListings, readProduct } from "@/lib/listings";
+import { money } from "@/lib/pricing";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -32,14 +35,18 @@ export default async function ProductPage({ params }: Props) {
           <Link href="/#pieces" className="quiet-link">
             All pieces
           </Link>
+          <CartLink />
         </nav>
         <div className="product-columns">
           <ProductPhotos name={piece.name} photos={piece.photos} />
           <div className="product-info">
             <h1 className="product-title font-display">{piece.name}</h1>
-            <p className="mt-4 text-ink-muted">Price to be set. Preview only, nothing is for sale yet.</p>
+            {piece.price && <p className="mt-4 text-lg">{money(piece.price)}</p>}
+            <p className="mt-1 text-ink-muted">
+              {!piece.price && "Price to be set. "}Preview only, nothing is for sale yet.
+            </p>
             <TryOn key={slug} piece={piece} />
-            <SizeGuide key={`${slug}-sizes`} sizes={piece.sizes} chart={piece.chart} />
+            <BuyPanel key={`${slug}-buy`} piece={piece} chart={piece.chart} />
             <dl className="product-facts">
               <dt>Fabric</dt>
               <dd>{piece.material ?? "To be confirmed"}</dd>
@@ -50,7 +57,7 @@ export default async function ProductPage({ params }: Props) {
                 </>
               )}
               <dt>Delivery</dt>
-              <dd>Ships from overseas. We will show how long it takes here before anything goes on sale.</dd>
+              <dd>{DELIVERY}</dd>
             </dl>
           </div>
         </div>

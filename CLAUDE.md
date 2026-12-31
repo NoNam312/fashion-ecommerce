@@ -9,7 +9,7 @@ It does **not** answer "will this fit my body?" Never write copy or UI that impl
 
 ## Status
 
-Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Update this line when a phase's exit test passes. Do not start work from a later phase early. The owner brought product pages (`/p/[slug]`) forward from Phase 2 on 2026-12-30; the cart, prices and checkout still wait.
+Current phase: **0** (see Phases; parts and progress in `docs/phase-0.md`). Update this line when a phase's exit test passes. Do not start work from a later phase early. The owner brought product pages (`/p/[slug]`) forward from Phase 2 on 2026-12-30, and the cart, checkout and AliExpress ordering on 2026-12-31, **in test mode only**: no real payment and no real AliExpress order (`docs/orders.md`).
 
 ## Non-negotiables
 
@@ -86,7 +86,7 @@ Clip names: `idle_base`, `idle_fidget_*`, `react_top`, `react_outer`, `react_bot
 | 3D | Three.js, React Three Fiber, drei | Declarative scene that shares state with the UI |
 | State | Zustand | One outfit store read by both canvas and DOM |
 | Styling | Tailwind with CSS variables per vibe | Theme swap is one attribute on the root |
-| Data | Postgres with Drizzle | Products, variants, orders |
+| Data | Postgres with Drizzle | Products, variants, orders. PGlite (Postgres inside the app) until there is hosting |
 | Payments | Stripe Checkout (hosted) | Card details never touch our server |
 | Models | GLB on a CDN | Cached, versioned by filename |
 | Tests | Vitest, Playwright | Logic, and the checkout path |
@@ -191,8 +191,8 @@ Cap pixel ratio at 2 (1.5 on mobile). Show a rendered poster image until the sce
 - Curate by hand. Every item needs a vibe tag, a consistent supplier history, size chart in centimetres, and a sample we have handled.
 - **No counterfeits.** Reject anything with a brand logo, character, team or band name, or a copied designer print. This is common in Y2K listings.
 - The stock database is `catalogue/`, one JSON file per item (see its README). The owner approves each item on `pnpm board`, and nothing is modelled in 3D before that. The site never reads it. Phase 2 imports approved items into Postgres.
-- Launch with **manual fulfilment**: customer pays us, we place the AliExpress order, and paste tracking into the admin page.
-- Put everything supplier-related behind one interface in `lib/supplier/` (`getProduct`, `getStock`, `placeOrder`, `getTracking`) with a `manual` implementation first. The AliExpress Dropshipping API comes later as a second implementation.
+- The owner approves each order on `/orders-admin`, and the site then places it on AliExpress for the customer. Fully automatic sending comes later, once the first orders have gone well.
+- Put everything supplier-related behind one interface in `lib/supplier/` (`getProduct`, `getStock`, `placeOrder`, `getTracking`) with two implementations: `manual`, and the official AliExpress Dropshipping API. Test orders can never be placed for real.
 - API access needs an approved developer account and app, so apply early. Never scrape AliExpress as a workaround.
 - Refresh cost and stock daily. If cost rises past the margin floor or stock runs out, hide the item and flag it; never sell at a loss silently.
 
@@ -244,7 +244,7 @@ Ask the owner; don't assume.
 - [x] Helmet and mannequin design: biker helmet in three finishes, black by default
 - [ ] Sell headwear at launch? (decides whether we model a bare head)
 - [ ] Which vibe leads the homepage
-- [ ] Target price range and minimum margin
+- [x] Prices: our cost and shipping plus 20%, rounded up to end in 5 or 9
 - [ ] Ship to Australia only at launch? (default: yes)
 - [ ] Who makes the garments: owner, a hired 3D artist, or a mix
 

@@ -1,6 +1,4 @@
-"use client";
-
-import { useState } from "react";
+import type { ReactNode } from "react";
 import type { SizeChart } from "@/lib/listings";
 
 const label = (part: string) => {
@@ -8,9 +6,17 @@ const label = (part: string) => {
   return words[0]!.toUpperCase() + words.slice(1);
 };
 
+type Props = {
+  sizes: readonly string[];
+  chart: SizeChart | null;
+  size: string | undefined;
+  onSize: (size: string) => void;
+  /** Goes between the sizes and their measurements. */
+  children?: ReactNode;
+};
+
 /** Picks a size and marks its row in the garment's own measurements. It never suggests a size. */
-export function SizeGuide({ sizes, chart }: { sizes: readonly string[]; chart: SizeChart | null }) {
-  const [size, setSize] = useState<string>();
+export function SizeGuide({ sizes, chart, size, onSize, children }: Props) {
   const parts = [...new Set(Object.values(chart ?? {}).flatMap(Object.keys))];
 
   return (
@@ -19,11 +25,12 @@ export function SizeGuide({ sizes, chart }: { sizes: readonly string[]; chart: S
         <legend className="mb-3 font-medium">Size</legend>
         {sizes.map((each) => (
           <label key={each} className="size-choice">
-            <input type="radio" name="size" className="sr-only" checked={size === each} onChange={() => setSize(each)} />
+            <input type="radio" name="size" className="sr-only" checked={size === each} onChange={() => onSize(each)} />
             {each}
           </label>
         ))}
       </fieldset>
+      {children}
       {chart ? (
         <>
           <div className="mt-6 overflow-x-auto">

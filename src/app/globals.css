@@ -299,6 +299,33 @@ body {
   border-color: var(--ink);
 }
 
+.pill:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.field {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--backdrop);
+  /* Any smaller, and iPhones zoom in when it is tapped. */
+  font-size: 1rem;
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.cart-line {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 1.25rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+}
+
 .product-facts {
   display: grid;
   grid-template-columns: 5.5rem 1fr;
@@ -404,6 +431,15 @@ body {
 
   .product-body {
     padding: 0 var(--pad);
+  }
+
+  /*
+   * There is no room for both, and here the cart matters more. The character waits off to the side at full size, where it
+   * pauses, because the scene breaks if its canvas shrinks to nothing.
+   */
+  .fit-room:has(.cart) .fit-room-track {
+    visibility: hidden;
+    translate: -200vw 0;
   }
 
   .product-nav {

@@ -9,6 +9,8 @@ This is a working list, not the shop: the site never reads it. Phase 2 imports t
 | `status` | `found` (waiting for the owner), `approved`, `rejected`, or `test` (clothes we only use for testing, never for sale). **Only the owner changes this**, on the board (`pnpm board`). Nothing is modelled in 3D until it is `approved` |
 | `slot` | `head`, `top`, `outer`, `bottom`, `shoes` or `accessory` |
 | `costCents`, `shippingCents` | Australian cents, for one unit sent to Australia. `null` if not shown |
+| `priceCents` | What we charge, delivered. **Only the owner sets this.** Without it the shop charges cost and shipping plus 20%, rounded up (`src/lib/pricing.ts`) |
+| `skus` | AliExpress's code for a size and colour, such as `{ "M/blue": "14:193;5:361386" }`. Only needed when an order says it cannot match one |
 | `sizeChartCm` | Measurements in centimetres by size, such as `{ "M": { "chest": 116, "length": 70 } }` |
 | `cleanWhitePhoto` | The main photo shows the garment laid out by itself on plain white, with no person (not even part of one), props or text, and no logo or watermark laid over the photo |
 | `brandFree` | Checked: no logo, character, team, band name or copied designer print |

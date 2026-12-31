@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { SLOTS, sharesLayer, type Slot } from "@/store/outfit";
 import { COLLECTION } from "./garments";
 import { previewing } from "./preview";
+import { priceOf } from "./pricing";
 
 /** What the page may know about a piece. Supplier links and costs never leave the server. */
 export type Listing = {
@@ -15,13 +16,16 @@ export type Listing = {
   photo: string;
   /** The 3D model, once there is one. Without it the piece is photos only. */
   modelUrl?: string;
+  colours: string[];
+  /** In cents. Without a price it cannot be bought. */
+  price?: number;
 };
 
 /** Garment measurements in centimetres, by size, then by part. */
 export type SizeChart = Record<string, Record<string, number>>;
 export type Photo = { id: string; label: string; src: string };
 /** Everything a product page shows. */
-export type Product = Listing & { colours: string[]; material: string | null; chart: SizeChart | null; photos: Photo[] };
+export type Product = Listing & { material: string | null; chart: SizeChart | null; photos: Photo[] };
 
 type Item = {
   slug: string;
@@ -34,6 +38,13 @@ type Item = {
   sizeChartCm?: SizeChart | null;
   status: string;
   photos: Record<string, string> & { main: string };
+  source?: { url: string };
+  costCents?: number | null;
+  shippingCents?: number | null;
+  /** Set by the owner, to override the markup in pricing.ts. */
+  priceCents?: number | null;
+  /** AliExpress's own code for a size and colour, such as `{ "M/blue": "14:193;5:361386" }`. Only for ones it cannot match by name. */
+  skus?: Record<string, string>;
 };
 
 /** Pieces the owner has approved on the board. A preview only: the real shop reads Postgres from Phase 2. */
@@ -65,7 +76,26 @@ async function photoSrc({ slug, photos }: Item, id: string) {
 async function toListing(item: Item): Promise<Listing> {
   const { slug, name, slot, sizes, vibes = [] } = item;
   const garment = COLLECTION.find((each) => each.slug === slug);
-  return { slug, name, slot, sizes, vibes, photo: await photoSrc(item, "main"), ...(garment && { modelUrl: garment.modelUrl }) };
+  const price = priceOf(item);
+  return {
+    slug,
+    name,
+    slot,
+    sizes,
+    vibes,
+    colours: item.colours ?? [],
+    photo: await photoSrc(item, "main"),
+    ...(garment && { modelUrl: garment.modelUrl }),
+    ...(price && { price }),
+  };
+}
+
+/** What we need to buy a piece from the supplier. For the server only: never pass this to a page. */
+export async function readSource(slug: string, size: string, colour: string) {
+  const item = (await approved()).find((each) => each.slug === slug);
+  const productId = /\/item\/(\d+)\.html/.exec(item?.source?.url ?? "")?.[1];
+  if (!item || !productId || !item.costCents) return undefined;
+  return { productId, sku: item.skus?.[`${size}/${colour}`], costCents: item.costCents, shippingCents: item.shippingCents ?? 0 };
 }
 
 /** Pieces the character can wear come first, then from the top of the body down. */
@@ -93,7 +123,6 @@ export async function readProduct(slug: string): Promise<Product | undefined> {
   if (!item) return undefined;
   return {
     ...(await toListing(item)),
-    colours: item.colours ?? [],
     material: item.material ?? null,
     chart: item.sizeChartCm ?? null,
     // Anything else, such as a picture of the whole listing, is for our own records.

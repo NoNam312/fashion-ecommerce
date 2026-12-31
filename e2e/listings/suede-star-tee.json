@@ -9,7 +9,7 @@
     "L"
   ],
   "source": {
-    "url": "https://supplier.test/secret"
+    "url": "https://supplier.test/secret/item/1005000000000001.html"
   },
   "costCents": 4321,
   "photos": {

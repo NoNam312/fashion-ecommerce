@@ -1,4 +1,5 @@
 import type { Listing } from "@/lib/listings";
+import { CartLink } from "./CartLink";
 import { LightChoice } from "./LightChoice";
 import { PieceGrid } from "./PieceGrid";
 
@@ -9,9 +10,12 @@ export function Listings({ pieces }: { pieces: readonly Listing[] }) {
       {/* On phones the character stands in this space at the top, and the pieces slide away under it. */}
       <div aria-hidden className="listing-stand" />
       <div className="listing-body">
-        <h2 id="pieces" className="listing-title font-display">
-          The pieces
-        </h2>
+        <div className="flex items-baseline justify-between gap-6">
+          <h2 id="pieces" className="listing-title font-display">
+            The pieces
+          </h2>
+          <CartLink />
+        </div>
         <p className="mt-3 max-w-sm text-ink-muted">
           Point at a piece, or tap it, to put it on the character and see it with the rest of the fit. Preview only, nothing is for sale yet.
         </p>

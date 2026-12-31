@@ -57,3 +57,16 @@ test("a product page works without 3D", async ({ page }) => {
   await page.getByRole("radio", { name: "S", exact: true }).check({ force: true });
   await expect(page.getByRole("row", { name: /^S/ })).toHaveAttribute("data-chosen");
 });
+
+test("the character survives a visit to the cart", async ({ page }) => {
+  await page.goto("/p/suede-star-tee");
+  await live(page);
+  await page.locator("canvas").evaluate((canvas) => (canvas.dataset.first = "yes"));
+  await page.getByRole("link", { name: "Cart", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Cart" })).toBeVisible();
+  // It must never shrink to nothing, even where it is out of sight: the body does not come back from that.
+  expect(await page.locator("canvas").evaluate((canvas) => canvas.clientWidth * canvas.clientHeight)).toBeGreaterThan(0);
+  await page.getByRole("link", { name: "All pieces" }).click();
+  await expect(page.locator("canvas")).toHaveAttribute("data-first", "yes");
+  await expect(page.locator("canvas")).toBeInViewport();
+});
